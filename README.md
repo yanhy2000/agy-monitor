@@ -1,10 +1,10 @@
-﻿# agy-monitor — Antigravity & T3 Code Token 用量与性能看板
+﻿# agy-monitor — Antigravity Token 用量与性能看板
 
 > **自用项目说明**：本项目为个人日常自用工具，主要按个人使用习惯在 Windows 环境下开发与调试（兼容 macOS/Linux），现按现状开源分享给有同样需求的朋友参考或自用。
 
-近实时本地看板，统计在 **AGY 桌面端（默认首选）**、**T3 Code**、**Zed ACP** 及 **CLI** 中使用 **Google Antigravity**（以及 T3 Code 内其他驱动）时的 Token 用量、上下文占用、模型对比与生成速率（`tok/s`）。
+近实时本地看板，统计在 **Antigravity（默认首选）**、**Zed ACP** 及 **CLI** 中使用 **Google Antigravity** 时的 Token 用量、上下文占用、模型对比与生成速率（`tok/s`）。
 
-全部数据来自本地 `~/.gemini/antigravity*` 与 `~/.t3/userdata`（只读快照，不锁库、不联网、不读取任何鉴权密钥），后端为零依赖 Python，服务为零依赖 Node.js。
+全部数据来自本地 `~/.gemini/antigravity*`（只读快照，不锁库、不联网、不读取任何鉴权密钥），后端为零依赖 Python，服务为零依赖 Node.js。
 
 ## 界面预览
 
@@ -15,7 +15,7 @@
         <img src="docs/ui.png" alt="agy-monitor 看板界面长截图" width="400" />
       </a>
       <br />
-      <sub>点击图片可查看原尺寸长截图（930×2603）</sub>
+      <sub>点击图片可查看原尺寸长截图（1035×2567）</sub>
     </td>
     <td valign="top">
       <h3>核心功能</h3>
@@ -23,7 +23,7 @@
         <li><strong>KPI 指标方块</strong>：Token 消耗、输入、输出、思考、缓存读取、缓存命中率、请求次数、输出速度、平均首字延迟（TTFT）。</li>
         <li><strong>活跃上下文指示条</strong>：实时展示活跃会话上下文窗口占用（<code>input + cache_read</code> / 上下文上限）。</li>
         <li><strong>可视化图表</strong>：Token 消耗时序（聚合 / 按模型拆分）、模型对比、项目工作区 Top 8、工具调用 Top 10、速度趋势、最近调用明细。</li>
-        <li><strong>多维筛选</strong>：时间范围预设（<code>today / 1h / 12h / 24h / 7d / 30d / all / &lt;N&gt;h</code>）、模型与会话双向联动筛选、数据源切换（<code>AGY 桌面端 / T3 Code / Zed ACP / CLI / 全部</code>）、子代理归因方式（独立 / 合并 / 排除）。</li>
+        <li><strong>多维筛选</strong>：时间范围预设（<code>today / 1h / 12h / 24h / 7d / 30d / all / &lt;N&gt;h</code>）、模型与会话双向联动筛选、数据源切换（<code>Antigravity / Zed ACP / CLI / 全部</code>）、子代理归因方式（独立 / 合并 / 排除）。</li>
         <li><strong>实用体验</strong>：一键<strong>「打码」</strong>（高斯模糊隐藏所有会话标题，方便截图分享）、卡片与 KPI 拖拽排序/隐藏、5s/10s/30s 自动刷新、深浅色主题、布局与筛选偏好本地持久化。</li>
       </ul>
       <h3>指标口径</h3>
@@ -51,7 +51,7 @@ start-monitor.bat --stop           :: 停止由启动器启动的服务
 
 也可以用 npm：`npm run app` / `npm run stop` / `npm start`（前台运行服务）/ `npm test`。
 
-环境变量：`AGY_DATA_DIR`（默认数据源目录，默认 `~/.gemini/antigravity`）、`T3_USERDATA_DIR`（T3 Code 数据目录，默认 `~/.t3/userdata`）、`AGY_MONITOR_PORT`（默认 `18790`）、`AGY_MONITOR_HOST`（默认 `127.0.0.1`）。
+环境变量：`AGY_DATA_DIR`（默认数据源目录，默认 `~/.gemini/antigravity`）、`AGY_MONITOR_PORT`（默认 `18790`）、`AGY_MONITOR_HOST`（默认 `127.0.0.1`）。
 
 偏好配置文件默认保存在 `<数据目录>/agy-monitor-prefs.json`。
 
@@ -83,9 +83,9 @@ python app/node/api.py --range 24h     # 直接查看后端 JSON 输出
 
 ## 路线图
 
-已完成：数据后端、HTTP 服务、前端看板（含上下文进度条 / 思考 Token / TTFT / 子智能体 / T3 Code 支持 / 标题打码）、一键启动器。
+已完成：数据后端、HTTP 服务、前端看板（含上下文进度条 / 思考 Token / TTFT / 子智能体 / 标题打码）、一键启动器。
 
-已放弃：`skills/usage-query` Agent 技能（不再计划实现）。
+已移除 / 已放弃：移除 T3 Code 支持；放弃 `skills/usage-query` Agent 技能（不再计划实现）。
 
 可选后续：`pywebview` 置顶小窗、终端精简概览模式、前端自动化测试。
 

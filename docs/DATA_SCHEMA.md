@@ -6,14 +6,11 @@
 
 ## 1. 数据根目录
 
-默认首选路径（Windows，AGY 桌面端 `--source ide`）：
+默认首选路径（Windows，Antigravity `--source ide`）：
 ```text
 C:\Users\<用户名>\.gemini\antigravity\
 ```
 其他支持的数据源：
-- **T3 Code (`--source t3`)**：`C:\Users\<用户名>\.t3\userdata\`
-  - 内嵌 Antigravity 实例：`providers\antigravity\<instance_hash>\antigravity-acp\`（目录结构与下方 `conversations/` + `brain/` 完全一致）
-  - 编排状态库：`statev2.sqlite`（`projection_projects`、`orchestration_v2_projection_threads`、`orchestration_v2_projection_provider_threads` 提供中文会话标题、真实项目工作区与子代理血缘；`orchestration_v2_projection_provider_turns` + `orchestration_v2_projection_turn_items` 提供 T3 Code 内 OpenCode / Codex / Claude 等其他驱动的轮次 Token 与工具调用统计；`turnTokenUsage.inputTokens` 含 `cachedInputTokens`，故新增输入 `inp = max(0, inputTokens - cachedInputTokens)`）。
 - **Zed ACP (`--source acp`)**：`C:\Users\<用户名>\.gemini\antigravity-acp\`
 - **Antigravity CLI (`--source cli`)**：`C:\Users\<用户名>\.gemini\antigravity-cli\`
 

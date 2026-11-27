@@ -7,9 +7,9 @@ import test from 'node:test';
 import { NONE, PREF_SOURCES, normalizeRange, sanitizePrefs, startServer } from '../app/node/server.mjs';
 import { isServerCurrent } from '../scripts/launch.mjs';
 
-test('PREF_SOURCES defaults to ide first and includes t3', () => {
+test('PREF_SOURCES defaults to ide first and excludes t3', () => {
   assert.equal(PREF_SOURCES[0], 'ide');
-  assert.equal(PREF_SOURCES.includes('t3'), true);
+  assert.equal(PREF_SOURCES.includes('t3'), false);
 });
 
 test('normalizeRange validates presets and custom hours', () => {
@@ -29,7 +29,7 @@ test('sanitizePrefs filters invalid fields and preserves explicit empty lists', 
     range: '7d',
     interval: 5,
     theme: 'dark',
-    source: 't3',
+    source: 'acp',
     subagents: 'merge',
     maskTitles: true,
     collapsed: { main: true, bogus: true, model: 'yes' },
@@ -42,14 +42,14 @@ test('sanitizePrefs filters invalid fields and preserves explicit empty lists', 
     range: '7d',
     interval: 5,
     theme: 'dark',
-    source: 't3',
+    source: 'acp',
     subagents: 'merge',
     maskTitles: true,
     collapsed: { main: true },
     order: [],
     kpis: ['total', 'thinking'],
   });
-  assert.deepEqual(sanitizePrefs({ maskTitles: 'yes' }), {});
+  assert.deepEqual(sanitizePrefs({ maskTitles: 'yes', source: 't3' }), {});
 });
 
 test('server endpoints: health, prefs persistence, dashboard placeholder injection, and /api/data', async () => {
@@ -94,7 +94,7 @@ test('server endpoints: health, prefs persistence, dashboard placeholder injecti
     const dRes = await fetch(`${srv.baseUrl}/dashboard`);
     assert.equal(dRes.status, 200);
     const dText = await dRes.text();
-    assert.match(dText, /"0\.1\.0"/);
+    assert.match(dText, /"0\.1\.1"/);
     assert.match(dText, /"main"/);
     assert.match(dText, /"thinking"/);
 
@@ -134,7 +134,7 @@ test('server endpoints: health, prefs persistence, dashboard placeholder injecti
   }
 });
 
-test('real client index.html renders ide default, t3 source option, and title mask button', async () => {
+test('real client index.html renders ide default as Antigravity, excludes t3, and has title mask button', async () => {
   const tmpDir = await mkdtemp(join(os.tmpdir(), 'agy-monitor-realclient-'));
   const srv = await startServer({
     port: 0,
@@ -144,8 +144,8 @@ test('real client index.html renders ide default, t3 source option, and title ma
     const res = await fetch(`${srv.baseUrl}/dashboard`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /<option value="ide" selected>AGY 桌面端<\/option>/);
-    assert.match(html, /<option value="t3">T3 Code<\/option>/);
+    assert.match(html, /<option value="ide" selected>Antigravity<\/option>/);
+    assert.doesNotMatch(html, /value="t3"/);
     assert.match(html, /id="maskBtn"/);
     assert.match(html, /mask-titles/);
   } finally {

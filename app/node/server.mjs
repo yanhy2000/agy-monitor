@@ -29,7 +29,7 @@ export const PREF_CARDS = ['main', 'model', 'proj', 'tool', 'speed', 'recent'];
 export const PREF_KPIS = ['total', 'input', 'output', 'thinking', 'cache', 'hit', 'calls', 'speed', 'ttft'];
 export const PREF_INTERVALS = [0, 5, 10, 30];
 export const PREF_THEMES = ['auto', 'light', 'dark'];
-export const PREF_SOURCES = ['ide', 't3', 'acp', 'cli', 'all'];
+export const PREF_SOURCES = ['ide', 'acp', 'cli', 'all'];
 export const PREF_SUBAGENTS = ['separate', 'merge', 'exclude'];
 
 const RANGE_PRESETS = ['today', '1h', '12h', '24h', '7d', '30d', 'all'];
@@ -168,7 +168,7 @@ export async function startServer(options = {}) {
     ? options.port
     : Number(process.env.PORT || process.env.AGY_MONITOR_PORT || 18790);
 
-  let version = '0.1.0';
+  let version = '0.1.1';
   try {
     const pkg = JSON.parse(await readFile(join(projectRoot, 'package.json'), 'utf8'));
     if (pkg && typeof pkg.version === 'string') version = pkg.version;

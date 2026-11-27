@@ -41,19 +41,12 @@ DEFAULT_SOURCE = "ide"
 
 SOURCE_DIRS = {
     "ide": ("antigravity",),
-    "t3": (),
     "acp": ("antigravity-acp",),
     "cli": ("antigravity-cli",),
     "all": ("antigravity", "antigravity-acp", "antigravity-cli"),
 }
 
-T3_USER_REQ_RE = re.compile(r"<user_request>\s*(.*?)\s*</user_request>", re.DOTALL)
 USER_REQ_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
-T3_META_BLOCKS_RE = re.compile(
-    r"<(?:t3_code_instructions|runtime_info|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?"
-    r"</(?:t3_code_instructions|runtime_info|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>",
-    re.DOTALL,
-)
 TAG_STRIP_RE = re.compile(r"<[^>]+>")
 
 
@@ -66,13 +59,6 @@ def default_data_dir() -> Path:
     if env:
         return Path(env).expanduser()
     return Path.home() / ".gemini" / "antigravity"
-
-
-def default_t3_userdata_dir() -> Path:
-    env = os.environ.get("T3_USERDATA_DIR", "").strip()
-    if env:
-        return Path(env).expanduser()
-    return Path.home() / ".t3" / "userdata"
 
 
 def resolve_data_dirs(data_dirs_arg: Sequence[str], source_key: str = DEFAULT_SOURCE) -> List[Path]:
@@ -93,10 +79,7 @@ def resolve_data_dirs(data_dirs_arg: Sequence[str], source_key: str = DEFAULT_SO
 
     names = SOURCE_DIRS.get(source_key, SOURCE_DIRS[DEFAULT_SOURCE])
     gemini_root = Path.home() / ".gemini"
-    out = [gemini_root / name for name in names]
-    if source_key in ("t3", "all"):
-        out.append(default_t3_userdata_dir())
-    return out
+    return [gemini_root / name for name in names]
 
 
 # ---------------------------------------------------------------------------
@@ -402,16 +385,11 @@ def read_session_meta(meta_path: Path) -> str:
 
 
 def clean_user_title(raw: str) -> str:
-    """从 USER_INPUT.content 中提取干净的标题文本 (兼容 T3 Code <user_request> 包裹)。"""
+    """从 USER_INPUT.content 中提取干净的标题文本。"""
     if not raw:
         return ""
-    m_t3 = T3_USER_REQ_RE.search(raw)
-    if m_t3:
-        text = m_t3.group(1)
-    else:
-        m = USER_REQ_RE.search(raw)
-        text = m.group(1) if m else raw
-    text = T3_META_BLOCKS_RE.sub(" ", text)
+    m = USER_REQ_RE.search(raw)
+    text = m.group(1) if m else raw
     # 去掉 Embedded resource 头部提示, 尽量保留有意义的文字
     text = TAG_STRIP_RE.sub(" ", text)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -488,400 +466,6 @@ def read_transcript_info(data_root: Path, session_id: str) -> Tuple[str, Dict[in
 # 数据收集与标准化记录
 # ---------------------------------------------------------------------------
 
-NON_TOOL_TURN_ITEMS = {
-    "user_message",
-    "assistant_message",
-    "reasoning",
-    "checkpoint",
-    "approval_request",
-    "plan",
-    "todo_list",
-}
-
-
-def _expand_data_roots(data_roots: Sequence[Path]) -> Tuple[List[Path], List[Path], List[Path]]:
-    """展开数据根目录:
-
-    返回 (agy_roots, t3_userdata_roots, t3_meta_only_roots):
-    - 若传入 ~/.t3 或 ~/.t3/userdata, 自动发现其下 providers/antigravity/*/antigravity-acp
-      并记录该 userdata 目录以读取 statev2.sqlite (含其他 provider 的会话用量)
-    - 若直接传入 providers/antigravity/<hash>/antigravity-acp, 仅关联上层 statev2.sqlite 补全标题与工作区
-    """
-    agy_roots: List[Path] = []
-    t3_roots: List[Path] = []
-    t3_meta_only: List[Path] = []
-    seen_agy = set()
-    seen_t3 = set()
-
-    def add_agy(p: Path) -> None:
-        key = str(p)
-        if key not in seen_agy:
-            seen_agy.add(key)
-            agy_roots.append(p)
-
-    def add_t3(u: Path) -> None:
-        key = str(u)
-        if key not in seen_t3:
-            seen_t3.add(key)
-            t3_roots.append(u)
-        prov_agy = u / "providers" / "antigravity"
-        if prov_agy.is_dir():
-            try:
-                children = sorted(prov_agy.iterdir())
-            except OSError:
-                children = []
-            for inst in children:
-                if not inst.is_dir():
-                    continue
-                acp_sub = inst / "antigravity-acp"
-                if acp_sub.is_dir():
-                    add_agy(acp_sub)
-                elif (inst / "conversations").is_dir():
-                    add_agy(inst)
-
-    for root in data_roots:
-        sub_userdata = root / "userdata"
-        if (sub_userdata / "statev2.sqlite").is_file() or (sub_userdata / "providers").is_dir():
-            add_t3(sub_userdata)
-            continue
-        if (
-            (root / "statev2.sqlite").is_file()
-            or (root / "providers").is_dir()
-            or (root.name.lower() == "userdata" and root.parent.name.lower() == ".t3")
-        ):
-            add_t3(root)
-            continue
-
-        add_agy(root)
-        # 直接指向 providers/antigravity/<hash>/antigravity-acp 时, 尝试向上查找 statev2.sqlite 仅做元数据增强
-        for anc in list(root.parents)[:4]:
-            if (anc / "statev2.sqlite").is_file() and (anc / "providers").is_dir():
-                if str(anc) not in seen_t3 and anc not in t3_meta_only:
-                    t3_meta_only.append(anc)
-                break
-
-    return agy_roots, t3_roots, t3_meta_only
-
-
-def read_t3_state(t3_userdata: Path, include_turns: bool = True) -> dict:
-    """只读解析 T3 Code 的 statev2.sqlite:
-
-    1) 提取项目工作区、线程标题与子代理血缘, 映射到 Antigravity native session_id
-    2) 当 include_turns=True 时, 额外提取非 Antigravity provider (如 opencode/codex/claude) 的轮次 Token 与工具统计
-    """
-    empty = {"has_db": False, "native_meta": {}, "thread_meta": {}, "turns": []}
-    db_path = t3_userdata / "statev2.sqlite"
-    if not db_path.is_file():
-        return empty
-
-    con = None
-    cleanup = None
-    try:
-        con, cleanup = open_snapshot(db_path)
-        tables = {
-            str(r[0])
-            for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
-
-        projects: Dict[str, str] = {}
-        if "projection_projects" in tables:
-            for pid, ws_root in con.execute(
-                "SELECT project_id, workspace_root FROM projection_projects"
-            ).fetchall():
-                if pid:
-                    projects[str(pid)] = str(ws_root or "").strip()
-
-        threads: Dict[str, dict] = {}
-        if "projection_threads" in tables:
-            for tid, pid, title, wt_path in con.execute(
-                "SELECT thread_id, project_id, title, worktree_path FROM projection_threads"
-            ).fetchall():
-                if not tid:
-                    continue
-                ws = projects.get(str(pid or ""), "") or str(wt_path or "").strip()
-                threads[str(tid)] = {
-                    "title": str(title or "").strip(),
-                    "ws": ws,
-                    "is_subagent": False,
-                    "parent_tid": "",
-                    "root_tid": "",
-                    "subagent_type": "",
-                    "default_model": "",
-                }
-
-        if "orchestration_v2_projection_threads" in tables:
-            for tid, pid, title, def_prov, pjson in con.execute(
-                "SELECT thread_id, project_id, title, default_provider, payload_json "
-                "FROM orchestration_v2_projection_threads"
-            ).fetchall():
-                if not tid:
-                    continue
-                tid_s = str(tid)
-                pobj: dict = {}
-                if pjson:
-                    try:
-                        parsed = json.loads(pjson)
-                        if isinstance(parsed, dict):
-                            pobj = parsed
-                    except ValueError:
-                        pass
-                ws = projects.get(str(pid or ""), "") or str(pobj.get("worktreePath") or "").strip()
-                lineage = pobj.get("lineage") if isinstance(pobj.get("lineage"), dict) else {}
-                parent_tid = str(lineage.get("parentThreadId") or "").strip()
-                root_tid = str(lineage.get("rootThreadId") or "").strip()
-                rel = str(lineage.get("relationshipToParent") or "").strip()
-                is_sub = (rel == "subagent") or (
-                    bool(parent_tid) and parent_tid != tid_s and pobj.get("createdBy") == "agent"
-                )
-                if not is_sub:
-                    parent_tid = ""
-                    root_tid = ""
-                elif not root_tid or root_tid == tid_s:
-                    root_tid = parent_tid
-
-                msel = pobj.get("modelSelection") if isinstance(pobj.get("modelSelection"), dict) else {}
-                def_model = str(msel.get("model") or "").strip()
-                threads[tid_s] = {
-                    "title": str(title or "").strip(),
-                    "ws": ws,
-                    "is_subagent": is_sub,
-                    "parent_tid": parent_tid,
-                    "root_tid": root_tid,
-                    "subagent_type": str(def_prov or "subagent") if is_sub else "",
-                    "default_model": def_model,
-                }
-
-        if "orchestration_v2_projection_subagents" in tables:
-            for child_tid, parent_tid, prov, driver, pjson in con.execute(
-                "SELECT child_thread_id, thread_id, provider, driver, payload_json "
-                "FROM orchestration_v2_projection_subagents"
-            ).fetchall():
-                if not child_tid:
-                    continue
-                ctid = str(child_tid)
-                ptid = str(parent_tid or "").strip()
-                sub_type = str(driver or prov or "subagent").strip()
-                th = threads.get(ctid)
-                if th is None:
-                    pobj = {}
-                    if pjson:
-                        try:
-                            parsed = json.loads(pjson)
-                            if isinstance(parsed, dict):
-                                pobj = parsed
-                        except ValueError:
-                            pass
-                    parent_ws = threads.get(ptid, {}).get("ws", "")
-                    th = threads[ctid] = {
-                        "title": str(pobj.get("title") or "").strip(),
-                        "ws": parent_ws,
-                        "is_subagent": True,
-                        "parent_tid": ptid,
-                        "root_tid": threads.get(ptid, {}).get("root_tid") or ptid,
-                        "subagent_type": sub_type,
-                        "default_model": str(pobj.get("model") or "").strip(),
-                    }
-                else:
-                    th["is_subagent"] = True
-                    if ptid and not th["parent_tid"]:
-                        th["parent_tid"] = ptid
-                    if not th["root_tid"]:
-                        th["root_tid"] = threads.get(th["parent_tid"], {}).get("root_tid") or th["parent_tid"]
-                    if sub_type:
-                        th["subagent_type"] = sub_type
-
-        provider_threads: Dict[str, dict] = {}
-        native_to_tid: Dict[str, str] = {}
-        tid_to_native: Dict[str, str] = {}
-        if "orchestration_v2_projection_provider_threads" in tables:
-            for ptid, tid, prov, _upd, pjson in con.execute(
-                "SELECT provider_thread_id, thread_id, provider, updated_at, payload_json "
-                "FROM orchestration_v2_projection_provider_threads ORDER BY updated_at ASC"
-            ).fetchall():
-                if not ptid:
-                    continue
-                pobj = {}
-                if pjson:
-                    try:
-                        parsed = json.loads(pjson)
-                        if isinstance(parsed, dict):
-                            pobj = parsed
-                    except ValueError:
-                        pass
-                nref = pobj.get("nativeThreadRef") if isinstance(pobj.get("nativeThreadRef"), dict) else {}
-                native_id = str(nref.get("nativeId") or "").strip()
-                driver = str(nref.get("driver") or prov or "").strip()
-                nmeta = pobj.get("nativeMetadata") if isinstance(pobj.get("nativeMetadata"), dict) else {}
-                msel = nmeta.get("modelSelection") if isinstance(nmeta.get("modelSelection"), dict) else {}
-                pt_model = str(msel.get("model") or "").strip()
-                tid_s = str(tid or "").strip()
-                provider_threads[str(ptid)] = {
-                    "thread_id": tid_s,
-                    "provider": str(prov or "").strip(),
-                    "driver": driver,
-                    "native_id": native_id,
-                    "model": pt_model,
-                }
-                if driver == "antigravity" and native_id and tid_s:
-                    native_to_tid[native_id] = tid_s
-                    tid_to_native[tid_s] = native_id
-
-        def map_tid(tid_val: str) -> str:
-            return tid_to_native.get(tid_val, tid_val) if tid_val else ""
-
-        thread_meta: Dict[str, dict] = {}
-        for tid_s, th in threads.items():
-            sid = map_tid(tid_s)
-            thread_meta[sid] = {
-                "session_id": sid,
-                "title": th["title"],
-                "ws": th["ws"],
-                "is_subagent": th["is_subagent"],
-                "parent_session_id": map_tid(th["parent_tid"]),
-                "root_session_id": map_tid(th["root_tid"]) or map_tid(th["parent_tid"]),
-                "subagent_type": th["subagent_type"],
-            }
-
-        native_meta: Dict[str, dict] = {}
-        for native_id, tid_s in native_to_tid.items():
-            sid = map_tid(tid_s)
-            if sid in thread_meta:
-                native_meta[native_id] = dict(thread_meta[sid], session_id=native_id)
-
-        turns: List[dict] = []
-        if include_turns and "orchestration_v2_projection_provider_turns" in tables:
-            turn_tools: Dict[str, List[str]] = {}
-            if "orchestration_v2_projection_turn_items" in tables:
-                for pturn_id, itype, ipjson in con.execute(
-                    "SELECT provider_turn_id, type, payload_json "
-                    "FROM orchestration_v2_projection_turn_items "
-                    "WHERE provider_turn_id IS NOT NULL ORDER BY ordinal ASC"
-                ).fetchall():
-                    tname = str(itype or "").strip()
-                    if not tname or tname in NON_TOOL_TURN_ITEMS:
-                        continue
-                    if ipjson:
-                        try:
-                            ipobj = json.loads(ipjson)
-                            if isinstance(ipobj, dict):
-                                custom = ipobj.get("toolName") or ipobj.get("tool") or ipobj.get("name")
-                                if isinstance(custom, str) and custom.strip():
-                                    tname = custom.strip()
-                        except ValueError:
-                            pass
-                    turn_tools.setdefault(str(pturn_id), []).append(tname)
-
-            try:
-                db_mtime_ms = int(db_path.stat().st_mtime * 1000)
-            except OSError:
-                db_mtime_ms = 0
-
-            for idx_n, (pturn_id, tid, pthd_id, ordinal, started_at, completed_at, tpjson) in enumerate(
-                con.execute(
-                    "SELECT provider_turn_id, thread_id, provider_thread_id, ordinal, "
-                    "started_at, completed_at, payload_json "
-                    "FROM orchestration_v2_projection_provider_turns "
-                    "ORDER BY started_at ASC, ordinal ASC"
-                ).fetchall()
-            ):
-                if not pturn_id or not tpjson:
-                    continue
-                try:
-                    tpobj = json.loads(tpjson)
-                except ValueError:
-                    continue
-                if not isinstance(tpobj, dict):
-                    continue
-
-                pt_info = provider_threads.get(str(pthd_id or ""), {})
-                prov = pt_info.get("provider") or ""
-                native_id = pt_info.get("native_id") or ""
-                tid_s = str(tid or pt_info.get("thread_id") or "").strip()
-                th_info = threads.get(tid_s, {})
-
-                ttu = tpobj.get("turnTokenUsage") if isinstance(tpobj.get("turnTokenUsage"), dict) else {}
-                tu = tpobj.get("tokenUsage") if isinstance(tpobj.get("tokenUsage"), dict) else {}
-
-                total_inp = int(ttu.get("inputTokens") or 0)
-                cr = int(ttu.get("cachedInputTokens") or 0)
-                outp = int(ttu.get("outputTokens") or 0)
-                reason = int(ttu.get("reasoningTokens") or 0)
-                if total_inp == 0 and cr == 0 and outp == 0 and tu:
-                    total_inp = int(tu.get("inputTokens") or 0)
-                    cr = int(tu.get("cachedInputTokens") or 0)
-                    outp = int(tu.get("outputTokens") or 0)
-                    reason = int(tu.get("reasoningOutputTokens") or 0)
-
-                inp = max(0, total_inp - cr)
-                thinking = min(outp, max(0, reason))
-                content = max(0, outp - thinking)
-                if inp == 0 and outp == 0 and cr == 0:
-                    continue
-
-                ctx_limit = int(tu.get("maxTokens") or 0) if tu else 0
-                ctx_used = int(tu.get("inputTokens") or tu.get("usedTokens") or (inp + cr)) if tu else (inp + cr)
-
-                ttu_models = ttu.get("models") if isinstance(ttu.get("models"), list) else []
-                first_model = next((str(m).strip() for m in ttu_models if isinstance(m, str) and m.strip()), "")
-                model = (
-                    first_model
-                    or pt_info.get("model")
-                    or th_info.get("default_model")
-                    or prov
-                    or "unknown"
-                )
-
-                start_ms = parse_iso_ts_ms(str(started_at or ""))
-                end_ms = parse_iso_ts_ms(str(completed_at or ""))
-                ts_ms = start_ms or end_ms or db_mtime_ms
-                dur_ms = max(0, end_ms - start_ms) if (start_ms > 0 and end_ms >= start_ms) else 0
-
-                sid = map_tid(tid_s) or str(pturn_id)
-                tmeta = thread_meta.get(sid, {})
-                turns.append(
-                    {
-                        "provider": prov,
-                        "native_id": native_id,
-                        "ts": ts_ms,
-                        "idx": int(ordinal) if isinstance(ordinal, int) else idx_n,
-                        "model": model,
-                        "session_id": sid,
-                        "root_session_id": tmeta.get("root_session_id", ""),
-                        "parent_session_id": tmeta.get("parent_session_id", ""),
-                        "is_subagent": bool(tmeta.get("is_subagent", False)),
-                        "subagent_type": tmeta.get("subagent_type", ""),
-                        "request_id": str(pturn_id),
-                        "inp": inp,
-                        "outp": outp,
-                        "content": content,
-                        "thinking": thinking,
-                        "cr": cr,
-                        "dur_ms": dur_ms,
-                        "ttft_ms": 0,
-                        "context_limit": ctx_limit,
-                        "context_used": ctx_used,
-                        "tools": turn_tools.get(str(pturn_id), []),
-                    }
-                )
-
-        return {
-            "has_db": True,
-            "native_meta": native_meta,
-            "thread_meta": thread_meta,
-            "turns": turns,
-        }
-    except (sqlite3.Error, OSError):
-        return empty
-    finally:
-        if con is not None:
-            try:
-                con.close()
-            except Exception:
-                pass
-        if cleanup:
-            cleanup()
-
-
 def discover_db_files(data_roots: Sequence[Path]) -> List[Tuple[Path, Path, Optional[str]]]:
     """扫描所有 data_root 下的会话 db 文件。
 
@@ -940,36 +524,13 @@ def fetch_all(
 
     返回 (records, session_files_count)。
     """
-    agy_roots, t3_userdata_roots, t3_meta_only_roots = _expand_data_roots(data_roots)
-    db_items = discover_db_files(agy_roots)
+    db_items = discover_db_files(data_roots)
     summaries_by_root: Dict[Path, Dict[str, Tuple[str, str]]] = {}
-    for root in agy_roots:
+    for root in data_roots:
         summaries_by_root[root] = read_conversation_summaries(root)
 
-    t3_native_meta: Dict[str, dict] = {}
-    t3_thread_meta: Dict[str, dict] = {}
-    t3_turns: List[dict] = []
-    t3_db_count = 0
-
-    for u_root in t3_meta_only_roots:
-        st = read_t3_state(u_root, include_turns=False)
-        t3_native_meta.update(st["native_meta"])
-        t3_thread_meta.update(st["thread_meta"])
-
-    for u_root in t3_userdata_roots:
-        st = read_t3_state(u_root, include_turns=True)
-        if st["has_db"]:
-            t3_db_count += 1
-        t3_native_meta.update(st["native_meta"])
-        t3_thread_meta.update(st["thread_meta"])
-        t3_turns.extend(st["turns"])
-
     session_meta_map: Dict[str, dict] = {}
-    for sid, meta in t3_thread_meta.items():
-        session_meta_map[sid] = dict(meta)
-
     raw_records: List[dict] = []
-    agy_db_session_ids = set()
 
     # 第一遍: 读取每个 Antigravity db 的元数据、transcript 和 gen_metadata
     for root, db_path, path_parent_id in db_items:
@@ -982,23 +543,11 @@ def fetch_all(
         if not ws and sum_ws:
             ws = sum_ws
 
-        t3_m = t3_native_meta.get(session_id)
-        if t3_m:
-            if t3_m.get("title"):
-                title = t3_m["title"]
-            if t3_m.get("ws"):
-                ws = t3_m["ws"]
-
         try:
             rows = read_gen_metadata_rows(db_path)
         except (sqlite3.Error, OSError):
             # 单个会话库损坏或被占用时跳过, 不影响整体看板
             continue
-        agy_db_session_ids.add(session_id)
-        t3_is_sub = bool(t3_m and t3_m.get("is_subagent"))
-        t3_parent = (t3_m.get("parent_session_id") if t3_m else "") or ""
-        t3_root = (t3_m.get("root_session_id") if t3_m else "") or ""
-        t3_sub_type = (t3_m.get("subagent_type") if t3_m else "") or ""
 
         sess_info = session_meta_map.setdefault(
             session_id,
@@ -1006,10 +555,10 @@ def fetch_all(
                 "session_id": session_id,
                 "title": title,
                 "ws": ws,
-                "is_subagent": (path_parent_id is not None) or t3_is_sub,
-                "parent_session_id": path_parent_id or t3_parent,
-                "root_session_id": path_parent_id or t3_root or t3_parent,
-                "subagent_type": t3_sub_type,
+                "is_subagent": path_parent_id is not None,
+                "parent_session_id": path_parent_id or "",
+                "root_session_id": path_parent_id or "",
+                "subagent_type": "",
             },
         )
         if title:
@@ -1023,10 +572,10 @@ def fetch_all(
                 continue
 
             kvs = decoded["kvs"]
-            parent_id = kvs.get("parent_cascade_id") or path_parent_id or t3_parent or ""
-            root_id = kvs.get("root_cascade_id") or t3_root or parent_id or ""
-            sub_type = kvs.get("subagent_type") or t3_sub_type or ""
-            is_sub = bool(parent_id or sub_type or path_parent_id or t3_is_sub)
+            parent_id = kvs.get("parent_cascade_id") or path_parent_id or ""
+            root_id = kvs.get("root_cascade_id") or parent_id or ""
+            sub_type = kvs.get("subagent_type") or ""
+            is_sub = bool(parent_id or sub_type or path_parent_id)
 
             if is_sub:
                 sess_info["is_subagent"] = True
@@ -1078,18 +627,6 @@ def fetch_all(
                     "tools": tools,
                 }
             )
-
-    # 补充 T3 Code 中其他 provider (如 opencode/codex/claude) 的轮次记录;
-    # Antigravity 会话优先使用上方更精细的 gen_metadata, 避免重复计数
-    for turn in t3_turns:
-        if turn["provider"] == "antigravity" and (
-            not turn["native_id"] or turn["native_id"] in agy_db_session_ids
-        ):
-            continue
-        rec_copy = dict(turn)
-        rec_copy.pop("provider", None)
-        rec_copy.pop("native_id", None)
-        raw_records.append(rec_copy)
 
     # 第二遍: 补全 Subagent 工作区继承与标题生成, 并按 request_id 去重
     def resolve_ws(sid: str) -> str:
@@ -1144,7 +681,7 @@ def fetch_all(
         out.append(rec)
 
     normalize_thinking_split(out)
-    return out, len(db_items) + t3_db_count
+    return out, len(db_items)
 
 
 # ---------------------------------------------------------------------------
@@ -1341,7 +878,7 @@ def build_payload(
     if rows:
         non_sub = [r for r in rows if not r["is_subagent"]]
         latest = non_sub[-1] if non_sub else rows[-1]
-        ctx_used = latest.get("context_used") or (latest["inp"] + latest["cr"])
+        ctx_used = latest["inp"] + latest["cr"]
         ctx_limit = latest["context_limit"]
         ctx_pct = round(min(100.0, ctx_used / ctx_limit * 100), 1) if ctx_limit > 0 else 0.0
         active_context = {
@@ -1482,7 +1019,7 @@ def build_payload(
                 "dur_ms": dur,
                 "ttft_ms": r["ttft_ms"],
                 "tok_s": round(r["outp"] / (dur / 1000), 1) if dur else 0,
-                "context_used": r.get("context_used") or (r["inp"] + r["cr"]),
+                "context_used": r["inp"] + r["cr"],
                 "context_limit": r["context_limit"],
                 "is_subagent": r["is_subagent"],
                 "subagent_type": r["subagent_type"],
@@ -1595,7 +1132,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "--source",
         default=DEFAULT_SOURCE,
         choices=list(SOURCE_DIRS.keys()),
-        help="数据源快捷选择: ide(默认, AGY 桌面端) | t3(T3 Code) | acp(Zed ACP) | cli | all",
+        help="数据源快捷选择: ide(默认, Antigravity) | acp(Zed ACP) | cli | all",
     )
     ap.add_argument(
         "--data-dir",
