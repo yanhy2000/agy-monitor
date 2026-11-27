@@ -1,0 +1,16 @@
+{
+  "name": "agy-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local token usage and performance monitor for Google Antigravity (Zed ACP / CLI / IDE).",
+  "scripts": {
+    "start": "node app/node/server.mjs",
+    "app": "node scripts/launch.mjs",
+    "stop": "node scripts/launch.mjs --stop",
+    "test": "npm run test:backend && npm run test:node",
+    "test:backend": "python -m unittest discover -s tests -v",
+    "test:node": "node --test tests/test_server.mjs tests/test_launch.mjs",
+    "test:server": "node --test tests/test_server.mjs"
+  }
+}

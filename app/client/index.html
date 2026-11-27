@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agy-monitor · Antigravity Token 用量看板</title>
+<script src="/echarts.min.js"></script>
+<style>
+:root,
+:root[data-theme="dark"]{
+  --agy-bg:#171717;--agy-bg-secondary:#1c1c1c;--agy-surface:#262626;
+  --agy-surface-muted:#262626;--agy-text:#ededed;--agy-text-muted:#949494;
+  --agy-text-subtle:#666666;--agy-border:#ffffff14;--agy-border-strong:#fffffff2;
+  --agy-accent:#0077d9;--agy-success:#009c3d;--agy-warning:#e25507;
+  --agy-danger:#e31937;--agy-primary-action-bg:#ffffff;--agy-primary-action-text:#171717;
+  --agy-chart-1:#5cb2f2;--agy-chart-2:#e0a34e;--agy-chart-3:#3fc06d;
+  --agy-chart-4:#b493f0;--agy-chart-5:#45c8d4;--agy-chart-6:#f07178;
+}
+:root[data-theme="light"]{
+  --agy-bg:#ffffff;--agy-bg-secondary:#f5f5f5;--agy-surface:#ffffff;
+  --agy-surface-muted:#fafafa;--agy-text:#171717;--agy-text-muted:#666666;
+  --agy-text-subtle:#adadad;--agy-border:#0a0a0a14;--agy-border-strong:#0a0a0af2;
+  --agy-accent:#0094fc;--agy-success:#04b54b;--agy-warning:#f56811;
+  --agy-danger:#f73646;--agy-primary-action-bg:#171717;--agy-primary-action-text:#ffffff;
+  --agy-chart-1:#0969da;--agy-chart-2:#9a6700;--agy-chart-3:#1a7f37;
+  --agy-chart-4:#8250df;--agy-chart-5:#1b7c83;--agy-chart-6:#cf222e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--agy-bg);color:var(--agy-text);
+  font:14px/1.55 ui-sans-serif,-apple-system,system-ui,"Segoe UI","Microsoft YaHei",
+    Roboto,Helvetica,Arial,sans-serif;
+  max-width:1240px;margin:0 auto;
+  padding:clamp(10px,2vw,20px) clamp(12px,3vw,24px) 40px}
+header{display:flex;flex-direction:column;align-items:stretch;gap:8px;
+  margin-bottom:14px}
+.htop{display:flex;align-items:flex-start;justify-content:space-between;
+  gap:12px;flex-wrap:wrap}
+.hgroup{display:flex;flex-direction:column;gap:2px}
+h1{font-size:18px;font-weight:600;line-height:28px;display:flex;align-items:center;gap:8px}
+.badge{font-size:11px;font-weight:500;padding:1px 7px;border-radius:10px;
+  border:1px solid var(--agy-border);color:var(--agy-text-muted);
+  background:var(--agy-bg-secondary);line-height:18px}
+.badge.subagent{color:var(--agy-chart-4);border-color:color-mix(in srgb,var(--agy-chart-4) 40%,transparent)}
+.sub{color:var(--agy-text-muted);font-size:12px;line-height:16px}
+#dbinfo{color:var(--agy-text-subtle)}
+.hicons{display:flex;align-items:center;gap:2px}
+.hicons button{background:transparent;border:0;width:28px;height:28px;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;
+  border-radius:7px;color:var(--agy-text-muted)}
+.hicons button:hover{background:var(--agy-bg-secondary);color:var(--agy-text)}
+.hicons button:focus-visible{outline:2px solid var(--agy-accent);outline-offset:1px}
+.hicons .dd{position:relative}
+.hctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spacer{flex:1}
+select,button{background:var(--agy-bg-secondary);color:var(--agy-text);
+  border:1px solid var(--agy-border);border-radius:8px;padding:4px 10px;
+  font-size:13px;cursor:pointer;font-family:inherit;height:30px}
+input#rangeCustom{background:var(--agy-bg-secondary);color:var(--agy-text);
+  border:1px solid var(--agy-border);border-radius:8px;padding:4px 8px;
+  font-size:13px;font-family:inherit;height:30px;width:80px;font-variant-numeric:tabular-nums}
+input#rangeCustom:focus-visible{outline:2px solid var(--agy-accent);outline-offset:1px}
+select:hover,button:hover{border-color:var(--agy-accent)}
+select:focus-visible,button:focus-visible{outline:2px solid var(--agy-accent);outline-offset:1px}
+button.on{border-color:var(--agy-accent);color:var(--agy-accent);
+  background:color-mix(in srgb,var(--agy-accent) 14%,var(--agy-bg-secondary));font-weight:500}
+.sess-mask{transition:filter .15s ease}
+body.mask-titles .sess-mask{filter:blur(5px);user-select:none}
+
+/* --- 活跃上下文窗口指示条 --- */
+.ctxbar{background:var(--agy-surface);border:1px solid var(--agy-border);
+  border-radius:12px;padding:10px 14px;margin-bottom:14px;
+  display:none;flex-direction:column;gap:6px;cursor:pointer;transition:border-color .15s}
+.ctxbar:hover{border-color:var(--agy-accent)}
+.ctxtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ctxleft{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.ctxdot{width:8px;height:8px;border-radius:50%;background:var(--agy-success);flex:none}
+.ctxtitle{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.ctxright{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--agy-text-muted);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctxright strong{color:var(--agy-text);font-weight:600}
+.ctxtrack{width:100%;height:6px;background:var(--agy-bg-secondary);border-radius:999px;overflow:hidden}
+.ctxfill{height:100%;border-radius:999px;background:var(--agy-accent);transition:width .25s ease}
+
+/* --- 多选下拉 --- */
+.dd{position:relative}
+.ddbtn{display:flex;align-items:center;gap:7px;min-width:140px;max-width:220px;
+  justify-content:space-between}
+.ddbtn>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;text-align:left}
+.ddbtn .cnt{color:var(--agy-accent);font-weight:600}
+.ddbtn .caret{color:var(--agy-text-muted);display:inline-flex}
+.ddpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:50;
+  width:min(310px,calc(100vw - 24px));
+  background:var(--agy-surface);border:1px solid var(--agy-border);
+  border-radius:12px;padding:10px;
+  box-shadow:0 6px 24px rgb(0 0 0 / 22%);display:none}
+.ddpanel.open{display:block}
+.ddhead{display:flex;gap:12px;padding:0 4px 8px;border-bottom:1px solid var(--agy-border);
+  margin-bottom:6px}
+.ddhead a{color:var(--agy-accent);font-size:12px;cursor:pointer;text-decoration:none}
+.ddhead a:hover{text-decoration:underline}
+.ddhead a.off{opacity:.35;cursor:default;text-decoration:none}
+.ddlist{max-height:280px;overflow:auto}
+.ddrow{display:flex;align-items:center;gap:9px;padding:6px 6px;border-radius:8px;
+  cursor:pointer;font-size:13px}
+.ddrow:hover{background:var(--agy-bg-secondary)}
+.ddrow input{accent-color:var(--agy-accent);cursor:pointer;width:14px;height:14px;flex:none}
+.ddrow .mname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ddrow .mmeta{color:var(--agy-text-muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.swatch{width:9px;height:9px;border-radius:2px;flex:none}
+.tlegend{display:none;flex-wrap:wrap;gap:4px 6px;padding-top:8px;font-size:11px}
+.tlegend .litem{display:inline-flex;align-items:center;gap:5px;cursor:pointer;
+  padding:2px 6px;border-radius:6px;color:var(--agy-text)}
+.tlegend .litem:hover{background:var(--agy-bg-secondary)}
+.tlegend .litem.off{opacity:.4;text-decoration:line-through}
+.tlegend .pct{color:var(--agy-text-muted);font-variant-numeric:tabular-nums}
+.iconbtn{width:28px;min-width:28px;padding:0;display:inline-flex;
+  align-items:center;justify-content:center}
+.iconbtn svg{flex:none}
+.ddpanel .ivrow{display:block;width:100%;padding:6px 10px;border:0;background:transparent;
+  color:var(--agy-text);font-size:13px;font-family:inherit;cursor:pointer;
+  border-radius:8px;text-align:left;height:auto}
+.ddpanel .ivrow:hover{background:var(--agy-bg-secondary)}
+.ddpanel .ivrow.on{color:var(--agy-accent);font-weight:600}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  gap:12px;margin-bottom:16px}
+.kpi{background:var(--agy-surface);border:1px solid var(--agy-border);
+  border-radius:12px;padding:12px 14px;position:relative}
+.kpi .label{color:var(--agy-text-muted);font-size:12px;margin-bottom:4px}
+.kpi .value{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .hint{color:var(--agy-text-muted);font-size:11px;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+section.panel{background:var(--agy-surface);border:1px solid var(--agy-border);
+  border-radius:12px;padding:14px 16px;margin-bottom:16px;position:relative}
+.phead{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;
+  padding-right:40px}
+body.editing .phead{padding-right:100px}
+.panel h2{font-size:15px;font-weight:500;color:var(--agy-text)}
+.toggle{display:flex;border:1px solid var(--agy-border);border-radius:8px;overflow:hidden}
+.toggle button{border:0;border-radius:0;background:transparent;padding:3px 10px;
+  font-size:12px;height:auto}
+.toggle button.on{background:var(--agy-accent);color:var(--agy-bg);font-weight:600}
+.chart{width:100%;overflow:hidden}
+#mainChart{height:340px}
+#modelChart{height:260px}
+#speedChart{height:220px}
+#projChart{height:300px}
+#toolChart{height:300px}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#cards>section.panel{margin-bottom:0;grid-column:1/-1;min-width:0}
+#cards>section.panel.narrow{grid-column:span 1}
+
+.cbtns{display:flex;align-items:center;gap:2px;position:absolute;top:12px;right:12px}
+.cbtn{padding:0;width:24px;height:24px;display:inline-flex;align-items:center;
+  justify-content:center;background:transparent;border-color:transparent;
+  border-radius:6px;color:var(--agy-text-muted)}
+.cbtn:hover{background:var(--agy-bg-secondary);border-color:var(--agy-border);
+  color:var(--agy-text)}
+.cbtn.grab{cursor:grab}
+.cbtn .chev{transition:transform .15s}
+.panel.collapsed .cbtn .chev{transform:rotate(-90deg)}
+.panel.collapsed .phead{margin-bottom:0}
+.panel.collapsed .phead .toggle,
+.panel.collapsed .phead #bucketInfo{display:none!important}
+.panel.dragging{opacity:.55;cursor:grabbing}
+
+.kbtns{position:absolute;top:5px;right:5px;display:none;align-items:center;gap:2px}
+body.editing .kbtns{display:flex}
+.cbtns .ebtn,#layoutCancel{display:none}
+body.editing .cbtns .ebtn{display:inline-flex}
+body.editing #layoutCancel{display:inline-block}
+body.editing #layoutReset{display:none}
+.kpi.dragging{opacity:.55}
+.kpi.drop-before{box-shadow:inset 0 3px 0 var(--agy-accent)}
+.kpi.drop-after{box-shadow:inset 0 -3px 0 var(--agy-accent)}
+#kpis:empty{display:none}
+.panel.drop-before{box-shadow:inset 0 3px 0 var(--agy-accent)}
+.panel.drop-after{box-shadow:inset 0 -3px 0 var(--agy-accent)}
+body.dragging-card{user-select:none;cursor:grabbing}
+.empty{padding:40px;text-align:center;color:var(--agy-text-muted);font-size:13px}
+
+table{width:100%;border-collapse:collapse;font-size:13px;
+  font-variant-numeric:tabular-nums}
+th{color:var(--agy-text-muted);font-weight:500;text-align:center;padding:6px 10px;
+  border-bottom:1px solid var(--agy-border);position:sticky;top:0;
+  background:var(--agy-surface);white-space:nowrap}
+td{text-align:right;padding:5px 10px;border-bottom:1px solid var(--agy-border);
+  color:var(--agy-text);white-space:nowrap}
+td:first-child,td:nth-child(2),td:nth-child(3){text-align:left}
+tr:hover td{background:var(--agy-bg-secondary)}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;
+  border:1px solid var(--agy-border);white-space:nowrap;max-width:165px;
+  overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.tablewrap{max-height:420px;overflow:auto}
+.tfoot{color:var(--agy-text-muted);font-size:12px;text-align:center;padding:8px 2px 2px}
+footer{color:var(--agy-text-muted);font-size:12px;text-align:center;margin-top:14px}
+footer a{color:var(--agy-accent);text-decoration:none}
+footer a:hover{text-decoration:underline}
+#toast{position:fixed;top:14px;right:14px;background:var(--agy-bg-secondary);
+  border:1px solid var(--agy-danger);color:var(--agy-danger);border-radius:8px;
+  padding:8px 14px;font-size:13px;display:none;max-width:420px;z-index:99;
+  pointer-events:none}
+
+/* ---------- 响应式 (含 Zed 侧边停靠窄窗模式) ---------- */
+@media (max-width:720px){
+  h1{font-size:16px}
+  header{gap:8px}
+  .kpis{gap:8px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .kpi{padding:10px 12px}
+  .kpi .value{font-size:18px}
+  .panel{padding:10px 12px;border-radius:12px}
+  #mainChart{height:250px}
+  #modelChart{height:220px}
+  #speedChart{height:190px}
+  #projChart,#toolChart{height:240px}
+  #cards{grid-template-columns:minmax(0,1fr);gap:10px}
+  #cards>section.panel.narrow{grid-column:1/-1}
+  .tablewrap{max-height:360px}
+  table{min-width:680px}
+  select,button{font-size:12px;padding:4px 8px;height:28px}
+  .ddbtn{min-width:120px}
+  #toast{left:14px;max-width:none}
+}
+@media (max-width:480px){
+  body{padding:8px 10px 28px}
+  .hctl{gap:6px}
+  .ddbtn{min-width:105px;max-width:165px}
+  .ctxtitle{max-width:190px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="htop">
+    <div class="hgroup">
+      <h1>agy-monitor <span class="badge">Token 用量看板</span></h1>
+      <p class="sub">统计本机 AGY 桌面端 / T3 Code / Zed ACP / CLI 会话的 Token、思考开销、TTFT 与速率</p>
+      <p class="sub" id="dbinfo" role="status">正在读取本地用量数据…</p>
+    </div>
+
+    <div class="hicons">
+      <button class="iconbtn" id="themeBtn" title="主题: 自动（点击切换）"></button>
+      <div class="dd" id="ivDd">
+        <button class="iconbtn" id="ivBtn" aria-haspopup="true" aria-expanded="false"></button>
+        <div class="ddpanel" id="ivPanel" role="menu"></div>
+      </div>
+      <button class="iconbtn" id="refresh" aria-label="立即刷新数据" title="立即刷新">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
+          stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12.2 7A5.2 5.2 0 1 1 10.6 3.2"/>
+          <path d="M10.8 1v2.4H8.4"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="hctl">
+    <div class="dd" id="modelDd">
+      <button class="ddbtn" id="ddBtn" aria-haspopup="true" aria-expanded="false">
+        <span id="ddLabel">模型: 全部</span>
+        <span class="caret" aria-hidden="true">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1.5 3.5 L5 7 L8.5 3.5" stroke="currentColor" stroke-width="1.4"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+      </button>
+      <div class="ddpanel" id="ddPanel" role="menu">
+        <div class="ddhead">
+          <a id="ddAll" role="button" tabindex="0">全选</a>
+          <a id="ddInvert" role="button" tabindex="0">反选</a>
+        </div>
+        <div class="ddlist" id="ddList"></div>
+      </div>
+    </div>
+
+    <div class="dd" id="sessDd">
+      <button class="ddbtn" id="sdBtn" aria-haspopup="true" aria-expanded="false">
+        <span id="sdLabel">会话: 全部</span>
+        <span class="caret" aria-hidden="true">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1.5 3.5 L5 7 L8.5 3.5" stroke="currentColor" stroke-width="1.4"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+      </button>
+      <div class="ddpanel" id="sdPanel" role="menu">
+        <div class="ddhead">
+          <a id="sdAll" role="button" tabindex="0">全选</a>
+          <a id="sdInvert" role="button" tabindex="0">反选</a>
+        </div>
+        <div class="ddlist" id="sdList"></div>
+      </div>
+    </div>
+
+    <label class="sub" for="range" style="position:absolute;left:-9999px">时间范围</label>
+    <select id="range" title="时间范围">
+      <option value="today">今天</option>
+      <option value="1h">最近 1 小时</option>
+      <option value="12h">最近 12 小时</option>
+      <option value="24h" selected>最近 24 小时</option>
+      <option value="7d">最近 7 天</option>
+      <option value="30d">最近 30 天</option>
+      <option value="all">全部</option>
+      <option value="custom">自定义…</option>
+    </select>
+    <input id="rangeCustom" type="number" min="1" max="8760" step="1"
+      inputmode="numeric" placeholder="小时数" style="display:none"
+      aria-label="自定义时间范围, 整数小时">
+
+    <label class="sub" for="sourceSel" style="position:absolute;left:-9999px">数据源</label>
+    <select id="sourceSel" title="本地数据源">
+      <option value="ide" selected>AGY 桌面端</option>
+      <option value="t3">T3 Code</option>
+      <option value="acp">Zed ACP</option>
+      <option value="cli">Antigravity CLI</option>
+      <option value="all">全部来源</option>
+    </select>
+
+    <label class="sub" for="subagentSel" style="position:absolute;left:-9999px">子智能体显示方式</label>
+    <select id="subagentSel" title="子智能体归因方式">
+      <option value="separate" selected>子代理独立</option>
+      <option value="merge">并入父会话</option>
+      <option value="exclude">隐藏子代理</option>
+    </select>
+
+    <button id="maskBtn" type="button" aria-pressed="false" title="模糊显示所有对话标题，方便截图分享">打码</button>
+    <button id="layoutEdit" title="进入编辑布局：拖动 ⠿ 排序、点 ✕ 移除数字方块与卡片">编辑布局</button>
+    <button id="layoutCancel" title="放弃本次布局修改，恢复编辑前状态">取消保存</button>
+    <button id="layoutReset" title="卡片与数字方块恢复为全部显示、默认排列（不影响上方筛选）">重置布局</button>
+  </div>
+</header>
+
+<div id="toast" role="alert"></div>
+
+<div class="ctxbar" id="ctxBar" title="点击筛选当前活跃会话">
+  <div class="ctxtop">
+    <div class="ctxleft">
+      <span class="ctxdot" id="ctxDot"></span>
+      <span class="sub">活跃上下文</span>
+      <span class="ctxtitle sess-mask" id="ctxTitle">—</span>
+      <span class="tag" id="ctxModel">—</span>
+    </div>
+    <div class="ctxright">
+      <span id="ctxDetail">—</span>
+      <strong id="ctxPct">—</strong>
+    </div>
+  </div>
+  <div class="ctxtrack"><div class="ctxfill" id="ctxFill" style="width:0%"></div></div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div id="cards">
+<section class="panel" data-card="main" aria-label="Token 消耗时序">
+  <div class="phead">
+    <h2>Token 消耗时序</h2>
+    <span class="sub">按时间跨度自动分桶</span>
+    <span class="sub" id="bucketInfo"></span>
+    <div class="spacer"></div>
+    <div class="toggle" id="viewToggle" role="tablist">
+      <button data-view="agg" class="on" role="tab" aria-selected="true">聚合</button>
+      <button data-view="split" role="tab" aria-selected="false">按模型拆分</button>
+    </div>
+  </div>
+  <div id="mainChart" class="chart"></div>
+  <div class="empty" id="mainEmpty" style="display:none">当前筛选条件下没有数据</div>
+</section>
+
+<section class="panel" data-card="model" aria-label="模型对比">
+  <div class="phead"><h2>模型对比</h2>
+    <span class="sub">点击柱子可只看该模型，再次点击取消</span></div>
+  <div id="modelChart" class="chart"></div>
+  <div class="empty" id="modelEmpty" style="display:none">当前筛选条件下没有数据</div>
+</section>
+
+<section class="panel narrow" data-card="proj" aria-label="项目用量">
+  <div class="phead"><h2>项目用量</h2><span class="sub">按会话工作区汇总 · Top 8</span></div>
+  <div id="projChart" class="chart"></div>
+  <div class="empty" id="projEmpty" style="display:none">当前筛选条件下没有数据</div>
+</section>
+
+<section class="panel narrow" data-card="tool" aria-label="工具调用">
+  <div class="phead"><h2>工具调用</h2><span class="sub">按次数占比</span></div>
+  <div id="toolChart" class="chart"></div>
+  <div id="toolLegend" class="tlegend"></div>
+  <div class="empty" id="toolEmpty" style="display:none">当前筛选条件下没有数据</div>
+</section>
+
+<section class="panel" data-card="speed" aria-label="Token 速度">
+  <div class="phead"><h2>Token 速度</h2>
+    <span class="sub">tokens/sec · 最近 60 次完成请求</span></div>
+  <div id="speedChart" class="chart"></div>
+  <div class="empty" id="speedEmpty" style="display:none">当前筛选条件下没有速度数据</div>
+</section>
+
+<section class="panel" data-card="recent" aria-label="最近调用">
+  <div class="phead"><h2>最近调用</h2><span class="sub" id="recentInfo"></span></div>
+  <div class="tablewrap">
+  <table>
+    <thead><tr>
+      <th scope="col">时间</th><th scope="col">模型</th><th scope="col">会话</th>
+      <th scope="col">输入</th><th scope="col">输出</th><th scope="col">思考</th>
+      <th scope="col">缓存读取</th><th scope="col">TTFT</th><th scope="col">耗时</th>
+      <th scope="col">速度 tok/s</th>
+    </tr></thead>
+    <tbody id="recentBody"></tbody>
+  </table>
+  </div>
+  <div class="tfoot" id="recentFoot"></div>
+</section>
+</div>
+<div class="sub" id="cardsHint" style="display:none;text-align:center;padding:20px 0">所有卡片已隐藏，点「重置布局」可恢复</div>
+
+<footer>数据来源于本地 Antigravity 数据库，仅本地只读解析 · agy-monitor v__VERSION__</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null?'—':n.toLocaleString('zh-CN');
+const fmtTok=n=>{
+  if(n==null)return '—';
+  if(n>=1e6)return (n/1e6).toFixed(n>=1e7?1:2)+'M';
+  if(n>=1e3)return (n/1e3).toFixed(1)+'K';
+  return String(n);
+};
+const fmtMs=ms=>{
+  if(!ms)return '—';
+  return ms>=1000?(ms/1000).toFixed(2)+'s':Math.round(ms)+'ms';
+};
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const palette=()=>['--agy-chart-1','--agy-chart-2','--agy-chart-3',
+  '--agy-chart-4','--agy-chart-5','--agy-chart-6'].map(cssVar);
+const colorOf=i=>palette()[i%6];
+const isNarrow=()=>window.innerWidth<680;
+const chartVisible=id=>{
+  const el=$(id);if(!el)return false;
+  const p=el.closest('section.panel');
+  if(p&&(p.classList.contains('collapsed')||p.style.display==='none'))return false;
+  return true;
+};
+const RANGE_LABEL={today:'今天','1h':'1H','12h':'12H','24h':'24H','7d':'7D','30d':'30D',all:'全部'};
+const CUSTOM_RANGE_RE=/^(\d+)h$/;
+const rangeLabel=v=>RANGE_LABEL[v]||(CUSTOM_RANGE_RE.test(v)?parseInt(v,10)+'H':'全部');
+const currentRange=()=>{const v=$('range').value;return (v&&v!=='custom')?v:rangeApplied;};
+
+/* ---------- 主题 ---------- */
+const THEME={
+  dark:{axis:'#ffffff2e',label:'#94949f',split:'#ffffff12',
+        tipBg:'#262626',tipBorder:'#ffffff14',tipText:'#ededed'},
+  light:{axis:'#0a0a0a24',label:'#666666',split:'#0a0a0a0f',
+         tipBg:'#ffffff',tipBorder:'#0a0a0a24',tipText:'#171717'},
+};
+const T=()=>THEME[document.documentElement.dataset.theme==='light'?'light':'dark'];
+let themeMode='auto';
+const mqLight=window.matchMedia('(prefers-color-scheme: light)');
+const THEME_NAME={auto:'自动',light:'亮色',dark:'暗色'};
+const THEME_ICON={
+  auto:'<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M7 2a5 5 0 0 1 0 10z" fill="currentColor" stroke="none"/></svg>',
+  light:'<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="3"/><path d="M7 1.2v1.5M7 11.3v1.5M1.2 7h1.5M11.3 7h1.5M2.9 2.9l1 1M10.1 10.1l1 1M11.1 2.9l-1 1M3.9 10.1l-1 1"/></svg>',
+  dark:'<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M11.8 8.6A5.1 5.1 0 1 1 5.4 2.2a4.1 4.1 0 0 0 6.4 6.4z"/></svg>',
+};
+function applyTheme(){
+  const effective=themeMode==='auto'?(mqLight.matches?'light':'dark'):themeMode;
+  document.documentElement.dataset.theme=effective;
+  $('themeBtn').innerHTML=THEME_ICON[themeMode];
+  const label='主题: '+THEME_NAME[themeMode]+'（点击切换）';
+  $('themeBtn').title=label;
+  $('themeBtn').setAttribute('aria-label',label);
+  if(lastData&&window.echarts){
+    renderMain(lastData);renderModels(lastData.models);
+    renderProjects(lastData.projects);renderTools(lastData.tools);renderSpeed(lastData.recent);
+  }
+}
+$('themeBtn').onclick=()=>{
+  themeMode=themeMode==='auto'?'light':(themeMode==='light'?'dark':'auto');
+  applyTheme();
+  savePrefs();
+};
+mqLight.addEventListener('change',()=>{if(themeMode==='auto')applyTheme();});
+
+let sel=null;
+let selSess=null;
+let intervalVal=10;
+let sourceVal='ide';
+let subagentsVal='separate';
+let maskTitles=false;
+
+/* ---------- 偏好持久化 ---------- */
+async function loadPrefs(){
+  try{
+    const r=await fetch('/api/prefs',{cache:'no-store'});
+    return await r.json();
+  }catch{return{}}
+}
+let saveT=null;
+function savePrefs(){
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{
+    try{
+      fetch('/api/prefs',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({
+          models:sel===null?null:(sel.length?sel:'none'),
+          sessions:selSess===null?null:(selSess.length?selSess:'none'),
+          range:currentRange(),interval:intervalVal,theme:themeMode,
+          source:sourceVal,subagents:subagentsVal,maskTitles,
+          collapsed:editSnapshot?editSnapshot.collapsed:collapsed,
+          order:editSnapshot?editSnapshot.order:cardOrder,
+          kpis:editSnapshot?editSnapshot.kpis:kpiOrder})});
+    }catch{/* ignore */}
+  },400);
+}
+
+let splitMode=false;
+let mainChart=null,modelChart=null,timer=null,lastData=null;
+
+function toast(msg,kind){
+  const t=$('toast');
+  const c=kind==='ok'?'var(--agy-success)':(kind==='info'?'var(--agy-text-muted)':'var(--agy-danger)');
+  t.textContent=msg;t.style.borderColor=c;t.style.color=c;t.style.display='block';
+  clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4500);
+}
+
+function modelTag(m){
+  return `<span class="tag">${esc(m)}</span>`;
+}
+
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const truncName=(s,n=12)=>{s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;};
+
+function positionPanel(btn,panel,wMax=310){
+  const vw=document.documentElement.clientWidth,gap=12;
+  const w=Math.min(wMax,vw-gap*2);
+  const b=btn.getBoundingClientRect(),host=btn.parentElement.getBoundingClientRect();
+  let left=b.left;
+  if(left+w>vw-gap)left=vw-gap-w;
+  if(left<gap)left=gap;
+  panel.style.width=w+'px';
+  panel.style.left=(left-host.left)+'px';
+  panel.style.right='auto';
+}
+
+/* ---------- 模型多选下拉 ---------- */
+function renderDd(avail,{force=false}={}){
+  const list=$('ddList');
+  if($('ddPanel').classList.contains('open')&&!force)return;
+  const keepTop=list.scrollTop;
+  const order=(avail||[]).map(m=>m.model);
+  const hiddenN=sel?sel.filter(x=>!order.includes(x)).length:0;
+
+  list.innerHTML=(avail||[]).map((m,i)=>`
+    <label class="ddrow">
+      <input type="checkbox" data-model="${esc(m.model)}" ${(!sel||sel.includes(m.model))?'checked':''}>
+      <span class="swatch" style="background:${colorOf(i)}"></span>
+      <span class="mname" title="${esc(m.model)}">${esc(m.model)}</span>
+      <span class="mmeta">${fmt(m.calls)} 次 · ${fmtTok(m.output)}</span>
+    </label>`).join('') || '<div class="sub" style="padding:8px">当前范围无模型数据</div>';
+  if(hiddenN)list.innerHTML+=`<div class="sub" style="padding:8px">另有 ${hiddenN} 个已选模型不在当前清单中</div>`;
+
+  list.querySelectorAll('input[data-model]').forEach(cb=>{
+    cb.onchange=()=>{
+      const picked=[...list.querySelectorAll('input[data-model]')]
+        .filter(x=>x.checked).map(x=>x.dataset.model);
+      const visible=new Set(order);
+      const hidden=(sel||[]).filter(x=>!visible.has(x));
+      sel=(picked.length===order.length&&order.length&&selSess===null)
+        ?null:[...hidden,...picked];
+      updateDdLabel();updateDdActions();savePrefs();reload();
+    };
+  });
+  list.scrollTop=keepTop;
+  updateDdLabel();
+  updateDdActions();
+}
+
+function updateDdLabel(){
+  const n=sel?sel.length:null;
+  if(!sel)$('ddLabel').innerHTML='模型: <span class="cnt">全部</span>';
+  else if(n===0)$('ddLabel').innerHTML='模型: <span class="cnt">无</span>';
+  else if(n===1)$('ddLabel').innerHTML=`模型: <span class="cnt" title="${esc(sel[0])}">${esc(truncName(sel[0],14))}</span>`;
+  else $('ddLabel').innerHTML=`已选 <span class="cnt">${n}</span> 个模型`;
+}
+
+function updateDdActions(){
+  const off=!sel,offS=!selSess;
+  $('ddAll').classList.toggle('off',off);
+  $('ddInvert').classList.remove('off');
+  $('ddAll').title=off?'已全选':'选择全部';
+  $('ddInvert').title='反转当前选择';
+  $('sdAll').classList.toggle('off',offS);
+  $('sdInvert').classList.remove('off');
+  $('sdAll').title=offS?'已全选':'选择全部';
+  $('sdInvert').title='反转当前选择';
+}
+
+function invertSel(all,cur){
+  if(cur==null)return [];
+  if(cur.length===0)return null;
+  const hidden=cur.filter(x=>!all.includes(x));
+  const inv=[...hidden,...all.filter(m=>!cur.includes(m))];
+  return (hidden.length===0&&inv.length===all.length)?null:inv;
+}
+
+function ddSet(mode){
+  if(!lastData)return;
+  const all=lastData.available_models.map(m=>m.model);
+  if(mode==='all')sel=null;
+  else sel=invertSel(all,sel);
+  renderDd(lastData.available_models,{force:true});
+  savePrefs();reload();
+}
+
+/* ---------- 会话多选下拉 ---------- */
+function sessList(){return (lastData&&lastData.available_sessions)||[];}
+function sessName(s){
+  const t=(s.title||'').trim();
+  return t||s.session_id.slice(0,8);
+}
+
+function renderSd(avail,{force=false}={}){
+  const list=$('sdList');
+  if($('sdPanel').classList.contains('open')&&!force)return;
+  const keepTop=list.scrollTop;
+  const order=(avail||[]).map(s=>s.session_id);
+  const hiddenN=selSess?selSess.filter(x=>!order.includes(x)).length:0;
+
+  list.innerHTML=(avail||[]).map(s=>{
+    const name=sessName(s);
+    const subBadge=s.is_subagent?`<span class="badge subagent" style="font-size:10px;padding:0 5px">${esc(s.subagent_type||'sub')}</span>`:'';
+    return `
+    <label class="ddrow">
+      <input type="checkbox" data-sess="${esc(s.session_id)}" ${(!selSess||selSess.includes(s.session_id))?'checked':''}>
+      ${subBadge}
+      <span class="mname sess-mask" data-raw-title="${esc(name)}" title="${maskTitles?'':esc(name)}">${esc(truncName(name,14))}</span>
+      <span class="mmeta">${s.calls?`${fmt(s.calls)} 次 · ${fmtTok(s.tokens)}`:'无用量数据'}</span>
+    </label>`;
+  }).join('') || '<div class="sub" style="padding:8px">当前范围无会话数据</div>';
+  if(hiddenN)list.innerHTML+=`<div class="sub" style="padding:8px">另有 ${hiddenN} 个已选会话不在当前清单中</div>`;
+
+  list.querySelectorAll('input[data-sess]').forEach(cb=>{
+    cb.onchange=()=>{
+      const picked=[...list.querySelectorAll('input[data-sess]')]
+        .filter(x=>x.checked).map(x=>x.dataset.sess);
+      const visible=new Set(order);
+      const hidden=(selSess||[]).filter(x=>!visible.has(x));
+      selSess=(picked.length===order.length&&order.length&&sel===null)
+        ?null:[...hidden,...picked];
+      updateSdLabel();updateDdActions();savePrefs();reload();
+    };
+  });
+  list.scrollTop=keepTop;
+  updateSdLabel();
+  updateDdActions();
+}
+
+function updateSdLabel(){
+  const n=selSess?selSess.length:null;
+  if(!selSess)$('sdLabel').innerHTML='会话: <span class="cnt">全部</span>';
+  else if(n===0)$('sdLabel').innerHTML='会话: <span class="cnt">无</span>';
+  else if(n===1){
+    const s=sessList().find(x=>x.session_id===selSess[0]);
+    $('sdLabel').innerHTML=`会话: <span class="cnt sess-mask">${esc(truncName(s?sessName(s):selSess[0],8))}</span>`;
+  }
+  else $('sdLabel').innerHTML=`已选 <span class="cnt">${n}</span> 个会话`;
+}
+
+function sdSet(mode){
+  if(!lastData)return;
+  const all=sessList().map(s=>s.session_id);
+  if(mode==='all')selSess=null;
+  else selSess=invertSel(all,selSess);
+  renderSd(sessList(),{force:true});
+  savePrefs();reload();
+}
+
+const DD_PAIRS=[['ddBtn','ddPanel'],['sdBtn','sdPanel'],['ivBtn','ivPanel']];
+function closeAllDd(){
+  DD_PAIRS.forEach(([b,p])=>{
+    $(p).classList.remove('open');
+    $(b).setAttribute('aria-expanded','false');
+  });
+}
+function bindDd(btnId,panelId,wMax){
+  const btn=$(btnId),panel=$(panelId);
+  btn.onclick=e=>{
+    e.stopPropagation();
+    const wasOpen=panel.classList.contains('open');
+    closeAllDd();
+    if(!wasOpen){
+      panel.classList.add('open');
+      btn.setAttribute('aria-expanded','true');
+      positionPanel(btn,panel,wMax);
+    }
+  };
+  panel.onclick=e=>e.stopPropagation();
+}
+bindDd('ddBtn','ddPanel');
+bindDd('sdBtn','sdPanel');
+bindDd('ivBtn','ivPanel',150);
+document.addEventListener('click',closeAllDd);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAllDd();});
+window.addEventListener('resize',()=>{
+  DD_PAIRS.forEach(([b,p])=>{
+    const btn=$(b),panel=$(p);
+    if(panel.classList.contains('open'))positionPanel(btn,panel,b==='ivBtn'?150:310);
+  });
+});
+
+/* ---------- 刷新间隔 ---------- */
+const IV_OPTS=[[0,'手动刷新'],[5,'自动 5s'],[10,'自动 10s'],[30,'自动 30s']];
+const CLOCK_ICON='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="5.4"/><path d="M7 4.1V7l2.1 1.5"/></svg>';
+function buildIvPanel(){
+  $('ivPanel').innerHTML='<div class="ddlist">'+IV_OPTS.map(([v,t])=>
+    `<button class="ivrow" type="button" role="menuitemradio" aria-checked="false" data-iv="${v}">${t}</button>`).join('')+'</div>';
+  $('ivPanel').querySelectorAll('.ivrow').forEach(b=>{
+    b.onclick=()=>{setIv(+b.dataset.iv);closeAllDd();};
+  });
+}
+function updateIvUI(){
+  const cur=IV_OPTS.find(x=>x[0]===intervalVal);
+  $('ivBtn').innerHTML=CLOCK_ICON;
+  const label='刷新间隔: '+(cur?cur[1]:'—')+'（点击切换）';
+  $('ivBtn').title=label;
+  $('ivBtn').setAttribute('aria-label',label);
+  $('ivPanel').querySelectorAll('.ivrow').forEach(b=>{
+    const on=+b.dataset.iv===intervalVal;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-checked',on?'true':'false');
+  });
+}
+function setIv(v){
+  if(!IV_OPTS.some(x=>x[0]===v))return;
+  intervalVal=v;setTimer();updateIvUI();savePrefs();
+}
+buildIvPanel();
+updateIvUI();
+$('ddAll').onclick=()=>ddSet('all');
+$('ddInvert').onclick=()=>ddSet('invert');
+$('sdAll').onclick=()=>sdSet('all');
+$('sdInvert').onclick=()=>sdSet('invert');
+
+/* ---------- 数据源 & 子智能体切换 ---------- */
+$('sourceSel').onchange=()=>{
+  sourceVal=$('sourceSel').value;
+  savePrefs();
+  reload();
+};
+$('subagentSel').onchange=()=>{
+  subagentsVal=$('subagentSel').value;
+  savePrefs();
+  reload();
+};
+
+/* ---------- 标题打码 (截图隐私保护) ---------- */
+function applyMaskUI(){
+  document.body.classList.toggle('mask-titles',maskTitles);
+  const btn=$('maskBtn');
+  btn.classList.toggle('on',maskTitles);
+  btn.setAttribute('aria-pressed',maskTitles?'true':'false');
+  btn.textContent=maskTitles?'已打码':'打码';
+  btn.title=maskTitles?'对话标题已模糊隐藏（点击恢复显示）':'模糊显示所有对话标题，方便截图分享';
+  document.querySelectorAll('[data-raw-title]').forEach(el=>{
+    el.title=maskTitles?'':el.dataset.rawTitle;
+  });
+}
+$('maskBtn').onclick=()=>{
+  maskTitles=!maskTitles;
+  applyMaskUI();
+  savePrefs();
+};
+
+/* ---------- 视图切换 ---------- */
+$('viewToggle').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  splitMode=b.dataset.view==='split';
+  [...$('viewToggle').children].forEach(x=>{
+    const on=x===b;
+    x.classList.toggle('on',on);
+    x.setAttribute('aria-selected',on?'true':'false');
+  });
+  if(lastData)renderMain(lastData);
+};
+
+/* ---------- 数据加载 ---------- */
+const SEL_NONE='__none__';
+function selParam(name,val){
+  if(val===null)return '';
+  return '&'+name+'='+(val.length?encodeURIComponent(val.join(',')):SEL_NONE);
+}
+function apiUrl(){
+  return '/api/data?range='+encodeURIComponent(currentRange())
+    +'&source='+encodeURIComponent(sourceVal)
+    +'&subagents='+encodeURIComponent(subagentsVal)
+    +selParam('models',sel)+selParam('sessions',selSess);
+}
+
+let loadSeq=0, loadCtl=null;
+async function load(opts){
+  const supersede=!!(opts&&opts.supersede);
+  if(!supersede&&loadCtl)return;
+  const seq=++loadSeq;
+  if(supersede&&loadCtl)loadCtl.abort();
+  const ctl=new AbortController();
+  loadCtl=ctl;
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;ctl.abort()},35000);
+  try{
+    const r=await fetch(apiUrl(),{signal:ctl.signal});
+    const d=await r.json();
+    if(seq!==loadSeq)return;
+    if(d.error){toast('读取失败: '+d.error);return}
+    lastData=d;
+    render(d);
+    const subTag=d.overview.subagent_calls?` · 子代理 ${d.overview.subagent_calls} 次`:'';
+    $('dbinfo').textContent=
+      `已更新 ${d.generated_at.slice(11,19)} · ${d.session_files??d.overview.sessions} 个库文件${subTag}`;
+  }catch(e){
+    if(seq!==loadSeq)return;
+    if(timedOut)toast('查询超时, 下次刷新会重试');
+    else if(!ctl.signal.aborted)toast('请求失败: '+e.message);
+  }finally{
+    clearTimeout(timer);
+    if(loadCtl===ctl)loadCtl=null;
+  }
+}
+function reload(){return load({supersede:true})}
+
+function currentScope({html=false}={}){
+  const d=lastData;if(!d)return '';
+  const mRaw=sel?(sel.length===1?sel[0]:sel.length+' 个模型'):'全部模型';
+  const mScope=html?esc(mRaw):mRaw;
+  let scope=mScope;
+  if(selSess){
+    if(selSess.length===1){
+      const s=d.available_sessions.find(x=>x.session_id===selSess[0]);
+      const sTxt=s?truncName(sessName(s)):'1 个会话';
+      scope=`${mScope} · ${html&&s?`<span class="sess-mask">${esc(sTxt)}</span>`:(html?esc(sTxt):sTxt)}`;
+    }else{
+      scope=`${mScope} · ${selSess.length} 个会话`;
+    }
+  }
+  return scope;
+}
+
+/* ---------- 活跃上下文窗口渲染 ---------- */
+function renderActiveContext(ctx){
+  const bar=$('ctxBar');
+  if(!ctx){bar.style.display='none';return;}
+  bar.style.display='flex';
+  const rawTitle=ctx.title||ctx.session_id;
+  $('ctxTitle').textContent=ctx.title||ctx.session_id.slice(0,8);
+  $('ctxTitle').dataset.rawTitle=rawTitle;
+  $('ctxTitle').title=maskTitles?'':rawTitle;
+  $('ctxModel').textContent=ctx.model||'unknown';
+
+  const limitStr=ctx.context_limit?fmtTok(ctx.context_limit):'未知上限';
+  $('ctxDetail').textContent=`${fmtTok(ctx.context_used)} / ${limitStr} · ${ctx.time}`;
+  const pct=ctx.context_limit?ctx.context_pct:0;
+  $('ctxPct').textContent=ctx.context_limit?(pct+'%'):fmtTok(ctx.context_used);
+
+  const fill=$('ctxFill');
+  const dot=$('ctxDot');
+  fill.style.width=(ctx.context_limit?Math.min(100,Math.max(2,pct)):100)+'%';
+  const color=pct>=85?'var(--agy-danger)':(pct>=65?'var(--agy-warning)':'var(--agy-accent)');
+  fill.style.background=color;
+  dot.style.background=pct>=85?'var(--agy-danger)':(pct>=65?'var(--agy-warning)':'var(--agy-success)');
+}
+$('ctxBar').onclick=()=>{
+  if(!lastData||!lastData.active_context)return;
+  const sid=lastData.active_context.session_id;
+  if(selSess&&selSess.length===1&&selSess[0]===sid)selSess=null;
+  else selSess=[sid];
+  renderSd(sessList(),{force:true});
+  savePrefs();
+  reload();
+};
+
+function render(d){
+  renderDd(d.available_models);
+  renderSd(d.available_sessions);
+  renderActiveContext(d.active_context);
+  const o=d.overview;
+  const scope=currentScope({html:true});
+  $('bucketInfo').innerHTML=o.calls
+    ? `（${scope} · ${fmt(o.calls)} 次 · 命中 ${o.hit_rate_pct}% · ${o.avg_tok_s} tok/s）`
+    : `（${scope}）`;
+  $('recentInfo').textContent=o.calls?`筛选后 ${fmt(o.calls)} 次调用中的最近 ${d.recent.length} 条`:'';
+
+  renderKpis();
+  renderMain(d);
+  renderModels(d.models);
+  renderProjects(d.projects);
+  renderTools(d.tools);
+  renderSpeed(d.recent);
+  renderRecent(d.recent);
+  fitCharts();
+}
+
+function renderMain(d){
+  if(!chartVisible('mainChart'))return;
+  const empty=!d.overview.calls;
+  $('mainEmpty').style.display=empty?'block':'none';
+  $('mainChart').style.display=empty?'none':'block';
+  if(empty||!window.echarts)return;
+  if(!mainChart)mainChart=echarts.init($('mainChart'));
+  const s=d.series;
+  const C={cache:cssVar('--agy-chart-1'),input:cssVar('--agy-chart-2'),
+           output:cssVar('--agy-chart-3')};
+
+  if(splitMode&&d.split.models.length){
+    const nameIdx={};
+    d.available_models.forEach((m,i)=>nameIdx[m.model]=i);
+    const raw=(d.split.models||[]).map(m=>{
+      const i=nameIdx[m.model]!=null?nameIdx[m.model]:0;
+      const c=colorOf(i);
+      return {
+        name:m.model,type:'line',smooth:true,symbol:'none',
+        data:m.output,
+        itemStyle:{color:c},lineStyle:{color:c,width:1.8},
+        emphasis:{focus:'series'}
+      };
+    });
+    mainChart.setOption({
+      backgroundColor:'transparent',
+      tooltip:{trigger:'axis',backgroundColor:T().tipBg,borderColor:T().tipBorder,
+        textStyle:{color:T().tipText,fontSize:isNarrow()?11:12},confine:true},
+      legend:{data:raw.map(x=>x.name),
+        textStyle:{color:T().label,fontSize:isNarrow()?11:12},top:0,type:'scroll'},
+      grid:{left:isNarrow()?54:78,right:20,top:34,bottom:isNarrow()?22:28},
+      xAxis:{type:'category',data:d.split.labels,boundaryGap:false,
+        axisLine:{lineStyle:{color:T().axis}},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12}},
+      yAxis:{type:'value',name:isNarrow()?'':'输出 tokens',
+        nameLocation:'middle',nameRotate:90,nameGap:56,
+        splitLine:{lineStyle:{color:T().split}},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12,formatter:v=>fmtTok(v)},
+        nameTextStyle:{color:T().label}},
+      series:raw
+    },true);
+    return;
+  }
+
+  mainChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:T().tipBg,borderColor:T().tipBorder,
+      textStyle:{color:T().tipText,fontSize:isNarrow()?11:12},confine:true,
+      formatter:ps=>{
+        if(!ps||!ps.length)return '';
+        const x=s[ps[0].dataIndex];
+        return `${esc(x.label)} · ${fmt(x.calls)} 次 · ${x.tok_s} tok/s<br>`
+          +`缓存读取 ${fmtTok(x.cache_read)} · 输入 ${fmtTok(x.input)}<br>`
+          +`输出 ${fmtTok(x.output)}（正文 ${fmtTok(x.content)} / 思考 ${fmtTok(x.thinking)}）`
+          +(x.avg_ttft_ms?`<br>平均 TTFT ${fmtMs(x.avg_ttft_ms)}`:'');
+      }},
+    legend:{data:['缓存读取','输入','输出'],
+      textStyle:{color:T().label,fontSize:isNarrow()?11:12},top:0},
+    grid:{left:isNarrow()?50:62,right:isNarrow()?40:56,
+      top:isNarrow()?26:30,bottom:isNarrow()?22:28},
+    xAxis:{type:'category',data:s.map(x=>x.label),
+      axisLine:{lineStyle:{color:T().axis}},
+      axisLabel:{color:T().label,fontSize:isNarrow()?10:12}},
+    yAxis:[
+      {type:'value',name:isNarrow()?'':'tokens',
+        splitLine:{lineStyle:{color:T().split}},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12,formatter:v=>fmtTok(v)},
+        nameTextStyle:{color:T().label}},
+      {type:'value',name:isNarrow()?'':'输出 tokens',splitLine:{show:false},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12,formatter:v=>fmtTok(v)},
+        nameTextStyle:{color:T().label}}
+    ],
+    series:[
+      {name:'缓存读取',type:'bar',stack:'t',data:s.map(x=>x.cache_read),
+        itemStyle:{color:C.cache},barMaxWidth:26},
+      {name:'输入',type:'bar',stack:'t',data:s.map(x=>x.input),
+        itemStyle:{color:C.input},barMaxWidth:26},
+      {name:'输出',type:'line',yAxisIndex:1,data:s.map(x=>x.output),smooth:true,
+        itemStyle:{color:C.output},lineStyle:{color:C.output},symbol:'none'},
+    ]
+  },true);
+}
+
+function renderModels(ms){
+  if(!chartVisible('modelChart'))return;
+  const has=!!ms.length;
+  $('modelEmpty').style.display=has?'none':'block';
+  $('modelChart').style.display=has?'block':'none';
+  if(!has||!window.echarts)return;
+  if(!modelChart){
+    modelChart=echarts.init($('modelChart'));
+    modelChart.on('click',p=>{
+      if(p.seriesType!=='bar')return;
+      const m=p.name;
+      if(sel&&sel.length===1&&sel[0]===m)sel=null;
+      else sel=[m];
+      if(lastData)renderDd(lastData.available_models,{force:true});
+      savePrefs();reload();
+    });
+  }
+  const nameIdx={};
+  (lastData?lastData.available_models:[]).forEach((m,i)=>nameIdx[m.model]=i);
+  const cyan=cssVar('--agy-chart-5'),green=cssVar('--agy-chart-3');
+  modelChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:T().tipBg,borderColor:T().tipBorder,
+      textStyle:{color:T().tipText,fontSize:isNarrow()?11:12},confine:true,
+      formatter:ps=>{
+        if(!ps||!ps.length)return '';
+        const m=ms[ps[0].dataIndex];
+        return `${esc(m.model)}<br>`
+          +`输入 ${fmtTok(m.input)} · 缓存 ${fmtTok(m.cache_read)} (命中 ${m.hit_rate}%)<br>`
+          +`输出 ${fmtTok(m.output)} (思考 ${fmtTok(m.thinking)})<br>`
+          +`${fmt(m.calls)} 次 · ${m.tok_s} tok/s · 均耗时 ${fmtMs(m.avg_dur_ms)} · TTFT ${fmtMs(m.avg_ttft_ms)}`;
+      }},
+    legend:{data:['总输入(含缓存)','调用次数','输出速度'],
+      textStyle:{color:T().label,fontSize:isNarrow()?11:12},top:0},
+    grid:{left:isNarrow()?50:62,right:isNarrow()?42:56,
+      top:34,bottom:isNarrow()?22:28},
+    xAxis:{type:'category',data:ms.map(m=>m.model),
+      axisLine:{lineStyle:{color:T().axis}},
+      axisLabel:{color:T().label,fontSize:isNarrow()?10:12}},
+    yAxis:[
+      {type:'value',name:isNarrow()?'':'tokens',
+        splitLine:{lineStyle:{color:T().split}},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12,formatter:v=>fmtTok(v)},
+        nameTextStyle:{color:T().label}},
+      {type:'value',name:isNarrow()?'':'次数 / tok/s',splitLine:{show:false},
+        axisLabel:{color:T().label,fontSize:isNarrow()?10:12},
+        nameTextStyle:{color:T().label}}
+    ],
+    series:[
+      {name:'总输入(含缓存)',type:'bar',
+        data:ms.map(m=>({value:m.cache_read+m.input,
+        itemStyle:{color:colorOf(nameIdx[m.model]||0)}})),barMaxWidth:44},
+      {name:'调用次数',type:'line',yAxisIndex:1,data:ms.map(m=>m.calls),
+        smooth:true,symbol:'circle',symbolSize:6,
+        itemStyle:{color:cyan},lineStyle:{color:cyan,width:1.8}},
+      {name:'输出速度',type:'line',yAxisIndex:1,data:ms.map(m=>m.tok_s),smooth:true,
+        itemStyle:{color:green},lineStyle:{color:green,width:1.8},
+        symbol:'circle',symbolSize:7},
+    ]
+  },true);
+}
+
+/* ---------- 项目用量 ---------- */
+let projChart=null;
+function renderProjects(ps){
+  if(!chartVisible('projChart'))return;
+  const has=ps&&ps.length;
+  $('projEmpty').style.display=has?'none':'block';
+  $('projChart').style.display=has?'block':'none';
+  if(!has||!window.echarts)return;
+  if(!projChart)projChart=echarts.init($('projChart'));
+  const items=ps.slice().reverse();
+  const bar=cssVar('--agy-accent');
+  projChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:T().tipBg,borderColor:T().tipBorder,
+      textStyle:{color:T().tipText,fontSize:12},confine:true,
+      formatter:p=>{
+        const x=items[p[0].dataIndex];
+        return `${esc(x.dir||x.name)}<br>总 ${fmtTok(x.tokens)} · ${fmt(x.calls)} 次<br>输入 ${fmtTok(x.input)} · 缓存 ${fmtTok(x.cache_read)} · 输出 ${fmtTok(x.output)}`;
+      }},
+    grid:{left:8,right:52,top:6,bottom:6,containLabel:true},
+    xAxis:{type:'value',axisLabel:{color:T().label,fontSize:11,formatter:v=>fmtTok(v)},
+      splitLine:{show:false}},
+    yAxis:{type:'category',data:items.map(x=>truncName(x.name,16)),
+      axisLine:{lineStyle:{color:T().axis}},
+      axisLabel:{color:T().label,fontSize:11}},
+    series:[{type:'bar',data:items.map(x=>x.tokens),barMaxWidth:16,
+      itemStyle:{color:bar,borderRadius:[0,3,3,0]},
+      label:{show:true,position:'right',color:T().label,fontSize:11,
+        formatter:p=>fmtTok(p.value)}}]
+  },true);
+  projChart.resize();
+}
+
+/* ---------- 工具调用 ---------- */
+let toolChart=null;
+const toolHidden=new Set();
+let toolLegendHtml='';
+function renderTools(tl){
+  if(!chartVisible('toolChart'))return;
+  const has=tl&&tl.length;
+  $('toolEmpty').style.display=has?'none':'block';
+  $('toolChart').style.display=has?'block':'none';
+  $('toolLegend').style.display=has?'flex':'none';
+  if(!has||!window.echarts)return;
+  if(!toolChart)toolChart=echarts.init($('toolChart'));
+  const total=tl.reduce((a,b)=>a+b.calls,0);
+  const html=tl.map((x,i)=>{
+    const pct=total?(x.calls/total*100).toFixed(1):'0.0';
+    return `<span class="litem${toolHidden.has(x.tool)?' off':''}" data-tool="${esc(x.tool)}"
+      title="${esc(x.tool)} · ${fmt(x.calls)} 次 · ${pct}%">
+      <i class="swatch" style="background:${colorOf(i)}"></i>${esc(truncName(x.tool,14))}
+      <span class="pct">${pct}%</span></span>`;
+  }).join('');
+  if(html!==toolLegendHtml){$('toolLegend').innerHTML=html;toolLegendHtml=html;}
+  toolChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{backgroundColor:T().tipBg,borderColor:T().tipBorder,
+      textStyle:{color:T().tipText,fontSize:12},confine:true,
+      formatter:p=>`${esc(p.name)}<br>${fmt(p.value)} 次 · ${total?(p.value/total*100).toFixed(1):'0.0'}%`},
+    series:[{type:'pie',radius:['46%','70%'],center:['50%','50%'],
+      data:tl.map((x,i)=>({name:x.tool,value:x.calls,
+        itemStyle:{color:colorOf(i)}})).filter(d=>!toolHidden.has(d.name)),
+      label:{show:false},
+      emphasis:{scaleSize:4}}]
+  },true);
+  toolChart.resize();
+}
+$('toolLegend').addEventListener('click',e=>{
+  const it=e.target.closest('.litem');if(!it)return;
+  const t=it.dataset.tool;
+  if(toolHidden.has(t))toolHidden.delete(t);else toolHidden.add(t);
+  if(lastData)renderTools(lastData.tools);
+});
+
+/* ---------- Token 速度 ---------- */
+let speedChart=null;
+function renderSpeed(rs){
+  if(!chartVisible('speedChart'))return;
+  const rows=(rs||[]).slice().reverse();
+  const has=rows.some(r=>r.tok_s>0);
+  $('speedEmpty').style.display=has?'none':'block';
+  $('speedChart').style.display=has?'block':'none';
+  if(!has||!window.echarts)return;
+  if(!speedChart)speedChart=echarts.init($('speedChart'));
+  const ok=cssVar('--agy-success'),warn=cssVar('--agy-warning'),
+        mute=cssVar('--agy-text-muted'),line=cssVar('--agy-chart-3');
+  const data=rows.map(r=>({value:r.tok_s,
+    itemStyle:{color:r.tok_s>80?ok:(r.tok_s>30?warn:mute)}}));
+  speedChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis',backgroundColor:T().tipBg,borderColor:T().tipBorder,
+      textStyle:{color:T().tipText,fontSize:isNarrow()?11:12},confine:true,
+      formatter:p=>{
+        const r=rows[p[0].dataIndex];
+        return `${r.time} · ${esc(r.model)}<br>${r.tok_s} tok/s · 输出 ${fmt(r.output)} (思考 ${fmt(r.thinking||0)})<br>耗时 ${fmtMs(r.dur_ms)} · TTFT ${fmtMs(r.ttft_ms)}`;
+      }},
+    grid:{left:isNarrow()?48:66,right:18,top:16,bottom:isNarrow()?22:28},
+    xAxis:{type:'category',data:rows.map(r=>r.time.slice(6,11)),
+      boundaryGap:false,
+      axisLine:{lineStyle:{color:T().axis}},
+      axisLabel:{color:T().label,fontSize:isNarrow()?10:12}},
+    yAxis:{type:'value',name:isNarrow()?'':'tok/s',
+      nameLocation:'middle',nameRotate:90,nameGap:46,
+      splitLine:{lineStyle:{color:T().split}},
+      axisLabel:{color:T().label,fontSize:isNarrow()?10:12},
+      nameTextStyle:{color:T().label}},
+    series:[{type:'line',data,symbol:'circle',symbolSize:5,smooth:false,
+      lineStyle:{color:line,width:1.5},emphasis:{focus:'series'}}],
+  },true);
+  speedChart.resize();
+}
+
+function renderRecent(rs){
+  $('recentBody').innerHTML=rs.length?rs.map(r=>{
+    const subTag=r.is_subagent?`<span class="badge subagent" style="font-size:10px;padding:0 5px;margin-right:4px">${esc(r.subagent_type||'sub')}</span>`:'';
+    const rawSess=r.session||r.session_id;
+    return `<tr>
+    <td>${r.time}</td>
+    <td title="${esc(r.model)}">${modelTag(r.model)}</td>
+    <td data-raw-title="${esc(rawSess)}" title="${maskTitles?'':esc(rawSess)}" style="max-width:210px;overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap;text-align:left">${subTag}<span class="sess-mask">${esc(r.session||r.session_id.slice(0,12))}</span></td>
+    <td>${fmt(r.input)}</td>
+    <td>${fmt(r.output)}</td>
+    <td style="color:var(--agy-chart-4)">${r.thinking?fmt(r.thinking):'—'}</td>
+    <td>${fmt(r.cache_read)}</td>
+    <td>${fmtMs(r.ttft_ms)}</td>
+    <td>${(r.dur_ms/1000).toFixed(1)}s</td>
+    <td style="color:${r.tok_s>80?'var(--agy-success)':(r.tok_s>30?'var(--agy-warning)':'var(--agy-text-muted)')}">${r.tok_s||'—'}</td>
+  </tr>`;
+  }).join(''):'<tr><td colspan="10" style="text-align:center;color:var(--agy-text-muted);padding:20px">无数据</td></tr>';
+  if(!rs.length){$('recentFoot').textContent='';return}
+  let out=0,dur=0,tot=0,ttftSum=0,ttftCnt=0;
+  rs.forEach(r=>{
+    out+=r.output||0;dur+=r.dur_ms||0;
+    tot+=(r.input||0)+(r.cache_read||0)+(r.output||0);
+    if(r.ttft_ms>0){ttftSum+=r.ttft_ms;ttftCnt++;}
+  });
+  const avg=dur?(out/(dur/1000)):0;
+  const avgTtft=ttftCnt?Math.round(ttftSum/ttftCnt):0;
+  $('recentFoot').textContent=
+    `平均 ${avg.toFixed(1)} t/s · 平均 TTFT ${fmtMs(avgTtft)} · 总 TOKEN ${fmtTok(tot)} · 请求 ${rs.length}`;
+}
+
+function setTimer(){
+  if(timer)clearInterval(timer);
+  const v=intervalVal;
+  if(v>0)timer=setInterval(load,v*1000);
+}
+
+/* ---------- KPI 数字方块 ---------- */
+const KPI_KEYS=__KPI_KEYS__;
+let kpiOrder=KPI_KEYS.slice();
+let dragState=null;
+
+function renderKpis(){
+  if(!lastData)return;
+  if(dragState&&dragState.kind==='kpi')return;
+  const o=lastData.overview;
+  const defs={
+    total:['Token 消耗',fmtTok(o.total_tokens),
+      `输入 ${fmtTok(o.input_tokens)} · 缓存 ${fmtTok(o.cache_read_tokens)} · 输出 ${fmtTok(o.output_tokens)}`],
+    input:['输入 tokens',fmtTok(o.input_tokens),'新计入 prompt 的部分'],
+    output:['输出 tokens',fmtTok(o.output_tokens),`正文 ${fmtTok(o.content_tokens)} · 累计 ${o.sum_dur_s}s`],
+    thinking:['思考 tokens',o.thinking_tokens||!o.output_tokens?fmtTok(o.thinking_tokens):'—',o.thinking_tokens||!o.output_tokens?`占输出 ${o.thinking_pct}%`:'该模型未上报思考拆分'],
+    cache:['缓存读取',fmtTok(o.cache_read_tokens),'服务端命中的缓存'],
+    hit:['缓存命中率',o.hit_rate_pct+'%','cache_read / (cache_read+input)'],
+    calls:['请求次数',fmt(o.calls),currentScope({html:true}),currentScope()],
+    speed:[`输出速度(${rangeLabel(currentRange())})`,o.avg_tok_s+' tok/s','Σoutput / Σduration 加权'],
+    ttft:['平均首字延迟',fmtMs(o.avg_ttft_ms),'TTFT 均值'],
+  };
+  $('kpis').innerHTML=kpiOrder.map(k=>{
+    const c=defs[k];if(!c)return '';
+    const btns=editMode?`<div class="kbtns">
+      <button class="cbtn kdrag grab" type="button" title="拖拽排序" aria-label="拖拽排序">⠿</button>
+      <button class="cbtn kdel" type="button" title="移除此方块" aria-label="移除此方块">✕</button>
+    </div>`:'';
+    const rawTip=c[3]!=null?c[3]:c[2];
+    const hasSessTitle=k==='calls'&&selSess&&selSess.length===1;
+    const tipAttr=hasSessTitle?`data-raw-title="${esc(rawTip)}" title="${maskTitles?'':esc(rawTip)}"`:`title="${esc(rawTip)}"`;
+    return `<div class="kpi" data-kpi="${k}">${btns}
+      <div class="label">${c[0]}</div><div class="value">${c[1]}</div>
+      <div class="hint" ${tipAttr}>${c[2]}</div></div>`;
+  }).join('');
+  if(editMode)bindKpiEdit();
+}
+
+function bindKpiEdit(){
+  $('kpis').querySelectorAll('.kpi').forEach(el=>{
+    const k=el.dataset.kpi;
+    el.querySelector('.kdrag').onpointerdown=e=>startKpiDrag(e,el,k);
+    el.querySelector('.kdel').onclick=e=>{
+      e.stopPropagation();
+      kpiOrder=kpiOrder.filter(x=>x!==k);
+      renderKpis();
+    };
+  });
+}
+
+/* ---------- 通用拖拽排序 ---------- */
+function startSortDrag(e,el,id,opts){
+  if(e.button!==0)return;
+  e.preventDefault();e.stopPropagation();
+  const st={kind:opts.kind,id,startX:e.clientX,startY:e.clientY,moved:false,over:null,before:true};
+  dragState=st;
+  const move=ev=>{
+    if(dragState!==st)return;
+    if(!st.moved&&Math.hypot(ev.clientX-st.startX,ev.clientY-st.startY)<6)return;
+    if(!st.moved){
+      st.moved=true;
+      el.classList.add('dragging');
+      document.body.classList.add('dragging-card');
+    }
+    const hit=document.elementFromPoint(ev.clientX,ev.clientY);
+    const overEl=hit?hit.closest(opts.container):null;
+    clearHints();
+    if(!overEl){st.over=null;return}
+    const oid=overEl.dataset[opts.idAttr];
+    if(oid===id){st.over=null;return}
+    const before=opts.before(ev,overEl.getBoundingClientRect(),overEl);
+    overEl.classList.add(before?'drop-before':'drop-after');
+    st.over=oid;st.before=before;
+  };
+  const up=()=>{
+    document.removeEventListener('pointermove',move);
+    document.removeEventListener('pointerup',up);
+    document.removeEventListener('pointercancel',up);
+    el.classList.remove('dragging');
+    document.body.classList.remove('dragging-card');
+    clearHints();
+    if(dragState===st)dragState=null;
+    if(!st.moved||!st.over||st.over===id)return;
+    opts.commit(id,st.over,st.before);
+  };
+  document.addEventListener('pointermove',move);
+  document.addEventListener('pointerup',up);
+  document.addEventListener('pointercancel',up);
+}
+
+function moveInOrder(list,id,over,before){
+  const out=list.filter(x=>x!==id);
+  const idx=out.indexOf(over);
+  if(idx<0)return null;
+  out.splice(before?idx:idx+1,0,id);
+  return out;
+}
+
+function startKpiDrag(e,el,k){
+  startSortDrag(e,el,k,{
+    kind:'kpi',
+    container:'#kpis .kpi',
+    idAttr:'kpi',
+    before:(ev,r)=>ev.clientX<r.left+r.width/2,
+    commit:(id,over,before)=>{
+      const next=moveInOrder(kpiOrder,id,over,before);
+      if(!next)return;
+      kpiOrder=next;
+      renderKpis();
+    }
+  });
+}
+
+/* ---------- 卡片: 收起/展开 + 编辑布局 ---------- */
+const CARD_IDS=__CARD_IDS__;
+let collapsed={};
+let cardOrder=CARD_IDS.slice();
+let editMode=false;
+let editSnapshot=null;
+const cardOrigDisp=new WeakMap();
+
+const cardEl=id=>document.querySelector(`#cards > [data-card="${id}"]`);
+
+function resizeAll(){
+  [mainChart,modelChart,projChart,toolChart,speedChart].forEach(c=>c&&c.resize());
+}
+function fitCharts(){
+  [['mainChart',mainChart],['modelChart',modelChart],['projChart',projChart],
+   ['toolChart',toolChart],['speedChart',speedChart]].forEach(([id,c])=>{
+    const el=$(id);
+    if(c&&el&&el.clientWidth&&Math.abs(el.clientWidth-c.getWidth())>1)c.resize();
+  });
+}
+function redrawAll(){
+  resizeAll();
+  if(!lastData||!window.echarts)return;
+  renderMain(lastData);renderModels(lastData.models);
+  renderProjects(lastData.projects);renderTools(lastData.tools);renderSpeed(lastData.recent);
+}
+
+function applyCollapse(){
+  CARD_IDS.forEach(id=>{
+    const el=cardEl(id);if(!el)return;
+    const isC=!!collapsed[id];
+    el.classList.toggle('collapsed',isC);
+    [...el.children].forEach(ch=>{
+      if(ch.classList.contains('phead'))return;
+      if(!cardOrigDisp.has(ch))cardOrigDisp.set(ch,ch.style.display||'');
+      ch.style.display=isC?'none':cardOrigDisp.get(ch);
+    });
+    const btn=el.querySelector('.collapse-btn');
+    if(btn){
+      btn.setAttribute('aria-expanded',isC?'false':'true');
+      btn.setAttribute('aria-label',isC?'展开卡片':'收起卡片');
+      btn.title=isC?'展开':'收起';
+    }
+  });
+}
+function applyOrder(){
+  cardOrder.forEach((id,i)=>{const el=cardEl(id);if(el)el.style.order=i;});
+}
+function applyVisibility(){
+  CARD_IDS.forEach(id=>{
+    const el=cardEl(id);if(!el)return;
+    el.style.display=cardOrder.includes(id)?'':'none';
+  });
+  $('cardsHint').style.display=cardOrder.length?'none':'block';
+}
+function clearHints(){
+  document.querySelectorAll('.drop-before,.drop-after')
+    .forEach(x=>x.classList.remove('drop-before','drop-after'));
+}
+function startCardDrag(e,el,id){
+  if(!editMode)return;
+  startSortDrag(e,el,id,{
+    kind:'card',
+    container:'#cards > [data-card]',
+    idAttr:'card',
+    before:(ev,r,el)=>{
+      const fullRow=r.width>el.parentElement.clientWidth*0.9;
+      return fullRow?(ev.clientY<r.top+r.height/2):(ev.clientX<r.left+r.width/2);
+    },
+    commit:(id,over,before)=>{
+      const next=moveInOrder(cardOrder,id,over,before);
+      if(!next)return;
+      cardOrder=next;
+      applyOrder();
+    }
+  });
+}
+
+function initCards(){
+  CARD_IDS.forEach(id=>{
+    const el=cardEl(id);if(!el)return;
+    const head=el.querySelector('.phead');
+    if(head&&!head.querySelector('.cbtns')){
+      const wrap=document.createElement('div');
+      wrap.className='cbtns';
+      wrap.innerHTML=`
+        <button class="cbtn ebtn edrag grab" type="button" title="拖拽排序" aria-label="拖拽排序">⠿</button>
+        <button class="cbtn ebtn edel" type="button" title="移除此卡片" aria-label="移除此卡片">✕</button>
+        <button class="cbtn collapse-btn" type="button" aria-label="收起卡片" title="收起">
+          <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <path d="M1.5 3.5 L5 7 L8.5 3.5" stroke="currentColor" stroke-width="1.4"
+              stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>`;
+      head.appendChild(wrap);
+      wrap.querySelector('.edrag').onpointerdown=e=>startCardDrag(e,el,id);
+      wrap.querySelector('.edel').onclick=e=>{
+        e.stopPropagation();
+        cardOrder=cardOrder.filter(x=>x!==id);
+        applyOrder();applyVisibility();
+        requestAnimationFrame(redrawAll);
+      };
+      wrap.querySelector('.collapse-btn').onclick=e=>{
+        e.stopPropagation();
+        collapsed[id]=!collapsed[id];
+        applyCollapse();savePrefs();
+        requestAnimationFrame(redrawAll);
+      };
+    }
+  });
+  applyOrder();
+  applyVisibility();
+  applyCollapse();
+}
+
+$('layoutEdit').onclick=()=>{
+  if(!editMode){
+    editSnapshot={order:cardOrder.slice(),kpis:kpiOrder.slice(),collapsed:{...collapsed}};
+    editMode=true;
+    document.body.classList.add('editing');
+    $('layoutEdit').textContent='保存布局';
+    $('layoutEdit').title='保存当前布局并退出编辑';
+    renderKpis();
+    toast('编辑模式：⠿ 拖动排序，✕ 移除，完成后点「保存布局」','info');
+  }else{
+    editMode=false;editSnapshot=null;
+    document.body.classList.remove('editing');
+    $('layoutEdit').textContent='编辑布局';
+    $('layoutEdit').title='进入编辑布局：拖动 ⠿ 排序、点 ✕ 移除数字方块与卡片';
+    renderKpis();
+    savePrefs();
+    requestAnimationFrame(redrawAll);
+    toast('布局已保存','ok');
+  }
+};
+$('layoutCancel').onclick=()=>{
+  if(!editMode)return;
+  cardOrder=editSnapshot.order;kpiOrder=editSnapshot.kpis;collapsed=editSnapshot.collapsed;
+  editMode=false;editSnapshot=null;
+  document.body.classList.remove('editing');
+  $('layoutEdit').textContent='编辑布局';
+  $('layoutEdit').title='进入编辑布局：拖动 ⠿ 排序、点 ✕ 移除数字方块与卡片';
+  applyOrder();applyVisibility();applyCollapse();renderKpis();
+  requestAnimationFrame(redrawAll);
+};
+$('layoutReset').onclick=()=>{
+  collapsed={};
+  cardOrder=CARD_IDS.slice();
+  kpiOrder=KPI_KEYS.slice();
+  applyCollapse();applyOrder();applyVisibility();renderKpis();savePrefs();
+  requestAnimationFrame(redrawAll);
+  toast('布局已恢复默认','ok');
+};
+
+$('refresh').onclick=()=>load();
+
+/* ---------- 时间范围 ---------- */
+let rangeApplied='24h';
+const rangeInput=$('rangeCustom');
+const HOUR_PRESET={1:'1h',12:'12h',24:'24h',168:'7d',720:'30d'};
+function setCustomRangeOption(n){
+  const selEl=$('range');
+  const v=HOUR_PRESET[n]||(n+'h');
+  let opt=[...selEl.options].find(o=>o.value===v);
+  if(!opt){
+    opt=document.createElement('option');opt.dataset.custom='1';
+    opt.value=v;opt.textContent='最近 '+n+' 小时';
+    selEl.insertBefore(opt,selEl.querySelector('option[value="custom"]'));
+  }else if(opt.dataset.custom==='1'){
+    opt.textContent='最近 '+n+' 小时';
+  }
+  return v;
+}
+function dropCustomOptions(keep){
+  $('range').querySelectorAll('option[data-custom="1"]')
+    .forEach(o=>{if(o.value!==keep)o.remove();});
+}
+function hideRangeInput(){$('range').value=rangeApplied;rangeInput.style.display='none';}
+function applyRangeInput(){
+  const n=parseInt(rangeInput.value,10);
+  if(Number.isInteger(n)&&n>=1&&n<=8760){
+    rangeInput.value='';
+    rangeInput.style.display='none';
+    const v=setCustomRangeOption(n);
+    dropCustomOptions(v);
+    $('range').value=v;rangeApplied=v;
+    savePrefs();reload();
+  }else{
+    toast('自定义范围需为 1–8760 之间的整数小时');
+    rangeInput.focus();
+  }
+}
+$('range').onchange=()=>{
+  const v=$('range').value;
+  if(v==='custom'){rangeInput.style.display='';rangeInput.value='';rangeInput.focus();return}
+  rangeInput.style.display='none';
+  dropCustomOptions();
+  rangeApplied=v;savePrefs();reload();
+};
+rangeInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();applyRangeInput();}
+  else if(e.key==='Escape')hideRangeInput();
+});
+rangeInput.addEventListener('blur',()=>{
+  if(rangeInput.value.trim()==='')hideRangeInput();
+  else applyRangeInput();
+});
+
+let rzT=null;
+function relayout(){
+  clearTimeout(rzT);
+  rzT=setTimeout(()=>{resizeAll();redrawAll();},150);
+}
+window.addEventListener('resize',()=>{resizeAll();relayout();});
+let cardsW=0;
+if(window.ResizeObserver){
+  new ResizeObserver(es=>{
+    const w=Math.round(es[0].contentRect.width);
+    if(w===cardsW)return;
+    cardsW=w;relayout();
+  }).observe($('cards'));
+}
+
+(function boot(){
+  applyTheme();
+  loadPrefs().then(p=>{
+    if(p.models==='none')sel=[];
+    else if(Array.isArray(p.models)&&p.models.length)sel=p.models;
+    if(p.sessions==='none')selSess=[];
+    else if(Array.isArray(p.sessions)&&p.sessions.length)selSess=p.sessions;
+    if(p.range){
+      if([...$('range').options].some(o=>o.value===p.range&&o.dataset.custom!=='1')){
+        $('range').value=p.range;rangeApplied=p.range;
+      }else{
+        const m=CUSTOM_RANGE_RE.exec(p.range);
+        if(m&&+m[1]>=1&&+m[1]<=8760){
+          const rv=setCustomRangeOption(+m[1]);
+          $('range').value=rv;rangeApplied=rv;
+        }
+      }
+    }
+    if([0,5,10,30].includes(p.interval))intervalVal=p.interval;
+    if(p.theme)themeMode=p.theme;
+    if(p.source&&[...$('sourceSel').options].some(o=>o.value===p.source)){
+      sourceVal=p.source;$('sourceSel').value=p.source;
+    }
+    if(p.subagents&&[...$('subagentSel').options].some(o=>o.value===p.subagents)){
+      subagentsVal=p.subagents;$('subagentSel').value=p.subagents;
+    }
+    if(typeof p.maskTitles==='boolean')maskTitles=p.maskTitles;
+    if(p.collapsed&&typeof p.collapsed==='object'){
+      CARD_IDS.forEach(id=>{if(p.collapsed[id]===true)collapsed[id]=true;});
+    }
+    const loadOrder=(arr,allow)=>{
+      const seen=new Set(),out=[];
+      (arr||[]).forEach(x=>{if(allow.includes(x)&&!seen.has(x)){seen.add(x);out.push(x);}});
+      return out;
+    };
+    if(Array.isArray(p.order))cardOrder=loadOrder(p.order,CARD_IDS);
+    if(Array.isArray(p.kpis))kpiOrder=loadOrder(p.kpis,KPI_KEYS);
+    initCards();
+    applyTheme();
+    applyMaskUI();
+    updateIvUI();
+    setTimer();
+    load();
+    waitEcharts();
+  });
+})();
+
+function waitEcharts(n=0){
+  if(window.echarts){if(lastData)render(lastData);return}
+  if(n>=40){
+    console.error('echarts.min.js 未加载, 图表不可用');
+    toast('图表库加载失败，仅数字与表格可用','info');return;
+  }
+  setTimeout(()=>waitEcharts(n+1),300);
+}
+</script>
+</body>
+</html>
